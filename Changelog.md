@@ -1,3 +1,17 @@
+## Unreleased
+
+- A read answered with another number of bytes than it asked for is an error, where the
+  answer used to be handed on as it came. `DynamixelProtocolHandler::read`,
+  `read_with_error`, `sync_read` and `sync_read_with_error` check it, so every read built
+  on them does, on Rust and on Python: the typed accessors (`read_present_position`,
+  `sync_read_present_position`, ...), which panicked on such an answer, and
+  `read_register`, `sync_read_register` and the `Bus` reads, which decoded it as a number
+  (0 for an answer without data). The error is an `io::Error` of kind `InvalidData`
+  saying what arrived and giving the motor's error field, `expected 2 bytes, got 0 (no
+  error)`; a sync read names the motor, as any `SyncReadError`; and `with_retries` tries
+  it again, like a timeout. Such an answer is the status packet of an earlier instruction
+  arriving late, or a motor answering with its error field alone.
+
 ## Version 1.16.0
 
 - Add the STS3215 `async_write_flag` register (address 64, read-only), filling the gap
