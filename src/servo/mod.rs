@@ -384,6 +384,30 @@ mod tests {
     }
 
     #[test]
+    fn an_answer_of_another_size_fails_every_way_to_read_a_register() {
+        use crate::fake_port::FakePort;
+        use crate::DynamixelProtocolHandler;
+
+        // Motor 1 answers a read of its present position (2 bytes) with a status packet
+        // that carries none. The typed accessors used to panic on it, and a read by name
+        // to give 0.
+        let answer = vec![0xFF, 0xFF, 0x01, 0x02, 0x00, 0xFC];
+        let dph = DynamixelProtocolHandler::v1();
+
+        let mut port = FakePort::new(vec![answer.clone(); 4]);
+        assert!(sts3215::read_raw_present_position(&dph, &mut port, 1).is_err());
+        assert!(sts3215::read_present_position(&dph, &mut port, 1).is_err());
+        assert!(sts3215::sync_read_raw_present_position(&dph, &mut port, &[1]).is_err());
+        assert!(sts3215::sync_read_present_position(&dph, &mut port, &[1]).is_err());
+
+        let mut c = sts3215::Sts3215Controller::new()
+            .with_serial_port(Box::new(FakePort::new(vec![answer; 2])))
+            .with_protocol_v1();
+        assert!(c.read_register(1, "present_position").is_err());
+        assert!(c.sync_read_register(&[1], "present_position").is_err());
+    }
+
+    #[test]
     fn big_endian_servos_write_each_word_high_byte_first() {
         use crate::fake_port::FakePort;
 
