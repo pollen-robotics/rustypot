@@ -1904,9 +1904,21 @@ macro_rules! generate_reg_write_fb {
                 id: u8,
                 val: $reg_type,
             ) -> $crate::Result<$fb_type> {
+                // Nothing in the instruction says how long the feedback is, so the
+                // protocol cannot check it: `N` is the array `from_le_bytes` takes.
+                fn sized<const N: usize>(fb: Vec<u8>) -> $crate::Result<[u8; N]> {
+                    let got = fb.len();
+                    fb.try_into().map_err(|_| {
+                        std::io::Error::new(
+                            std::io::ErrorKind::InvalidData,
+                            format!("expected {N} bytes of feedback, got {got}"),
+                        )
+                        .into()
+                    })
+                }
+
                 let fb = dph.write_fb(serial_port, id, $addr, &val.to_le_bytes())?;
-                let fb = $fb_type::from_le_bytes(fb.try_into().unwrap());
-                Ok(fb)
+                Ok($fb_type::from_le_bytes(sized(fb)?))
             }
 
             #[doc = concat!("Sync write register *", stringify!($name), "* (addr: ", stringify!($addr), ", type: ", stringify!($reg_type), ")")]
