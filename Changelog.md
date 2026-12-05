@@ -1,3 +1,11 @@
+## Unreleased
+
+- SCS0009 and SCS0043: `write_max_torque_limit` keeps the tenths of a percent. The value
+  was cut to a whole percent before being scaled to the register, which counts tenths, so
+  55.5 % was written as 55.0 % and a limit read then written back changed unless it was a
+  whole percent (900 of the 1001 register values). Values are rounded to the nearest tenth
+  and still stop at 0 and 100 %.
+
 ## Version 1.16.0
 
 - Add the STS3215 `async_write_flag` register (address 64, read-only), filling the gap
