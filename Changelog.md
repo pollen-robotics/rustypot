@@ -1,3 +1,9 @@
+## Unreleased
+
+- Orbita 2D and 3D Poulpe: `write_target_position_fb` returns an error when the feedback
+  is not the 8 or 12 bytes it is built from, `expected 8 bytes of feedback, got 0`, where
+  it panicked. A write acknowledged without feedback is such an answer.
+
 ## Version 1.16.0
 
 - Add the STS3215 `async_write_flag` register (address 64, read-only), filling the gap
