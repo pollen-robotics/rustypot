@@ -104,9 +104,10 @@ impl Conversion for Velocity {
     type UsiType = f64;
 
     fn from_raw(raw: u16) -> f64 {
-        let mut value = raw as f64;
-        if value > ((1 << 15) as f64) {
-            value = -(value - ((1 << 15) as f64));
+        // Sign-magnitude: bit 15 is the sign, also when the magnitude is 0.
+        let mut value = f64::from(raw & 0x7FFF);
+        if raw & (1 << 15) != 0 {
+            value = -value;
         }
         (2.0 * PI * value) / (4096.0 - 1.0)
     }
@@ -187,6 +188,29 @@ mod tests {
         let multiplier = register("acceleration_multiplier").unwrap();
         assert_eq!((acceleration.addr, acceleration.size), (85, 1));
         assert_eq!((multiplier.addr, multiplier.size), (86, 1));
+    }
+
+    #[test]
+    fn a_speed_with_the_sign_bit_and_no_magnitude_is_zero() {
+        use crate::servo::feetech::sts3215::{register, Velocity};
+        use crate::servo::{conversion::Conversion, Encoding};
+        use std::f64::consts::PI;
+
+        // 0x8000 is sign-magnitude for minus zero. It read as 32768 steps per second
+        // forwards, some 50 rad/s.
+        assert_eq!(Velocity::from_raw(0x8000), 0.0);
+
+        // The typed read and the read by name agree on every value: the same steps per
+        // second, with the same sign.
+        let rad_per_s = |steps: i64| 2.0 * PI * steps as f64 / 4095.0;
+        let encoding = register("present_speed").unwrap().encoding;
+        assert_eq!(encoding, Encoding::SignMagnitude { sign_bit: 15 });
+        for raw in 0..=u16::MAX {
+            let steps = encoding.decode(raw.into(), 2);
+            assert_eq!(Velocity::from_raw(raw), rad_per_s(steps), "0x{raw:04X}");
+        }
+        assert_eq!(Velocity::from_raw(0x0001), rad_per_s(1));
+        assert_eq!(Velocity::from_raw(0x8001), rad_per_s(-1));
     }
 
     #[test]

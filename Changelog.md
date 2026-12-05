@@ -1,3 +1,9 @@
+## Unreleased
+
+- STS3215: a speed of `0x8000`, the sign bit with no magnitude, reads as 0 through
+  `read_present_speed`, `read_goal_speed` and their aliases. It read as 32768 steps per
+  second forwards, about 50 rad/s, where `read_register` gave 0 for the same bytes.
+
 ## Version 1.16.0
 
 - Add the STS3215 `async_write_flag` register (address 64, read-only), filling the gap
