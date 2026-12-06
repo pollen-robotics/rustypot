@@ -101,7 +101,7 @@ impl Conversion for Velocity {
     }
 
     fn to_raw(value: f64) -> u16 {
-        ((value / (300.0_f64.to_radians() / 1024.0)) as u16).to_be()
+        ((value / (300.0_f64.to_radians() / 1024.0)).round() as u16).to_be()
     }
 }
 
@@ -116,7 +116,7 @@ impl Conversion for AnglePosition {
     }
 
     fn to_raw(value: f64) -> i16 {
-        let a = (1024.0 * (value) / (300.0_f64.to_radians()) + 511.0) as i16;
+        let a = (1024.0 * (value) / (300.0_f64.to_radians()) + 511.0).round() as i16;
         a.to_be()
     }
 }

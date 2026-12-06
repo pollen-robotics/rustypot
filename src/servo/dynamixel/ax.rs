@@ -82,7 +82,11 @@ impl Conversion for AnglePosition {
     }
 
     fn to_raw(value: f64) -> u16 {
-        (1024.0 * (MAX_DEFLECTION + value) / (2.0 * MAX_DEFLECTION)) as u16
+        // 1023 is the last valid step: 150° itself, or anything that rounds to it, is out of
+        // range for the AX.
+        (1024.0 * (MAX_DEFLECTION + value) / (2.0 * MAX_DEFLECTION))
+            .round()
+            .clamp(0.0, 1023.0) as u16
     }
 }
 
@@ -105,7 +109,7 @@ pub mod conv {
     /// Works for moving_speed in joint mode for instance
     pub fn rad_per_sec_to_dxl_abs_speed(speed: f64) -> u16 {
         let rpm = speed / RPM_TO_RADS_FACTOR;
-        (rpm / RPM_PER_DXL_SPEED) as u16
+        (rpm / RPM_PER_DXL_SPEED).round() as u16
     }
 
     /// Dynamixel speed to radians per second
@@ -147,7 +151,7 @@ pub mod conv {
     pub fn torque_to_dxl_abs_load(torque: f64) -> u16 {
         assert!((0.0..=100.0).contains(&torque));
 
-        (torque * 1023.0 / 100.0) as u16
+        (torque * 1023.0 / 100.0).round() as u16
     }
 
     /// Dynamixel load to torque percentage
@@ -203,18 +207,17 @@ mod tests {
             3.4871678454846697
         );
 
-        // FP error if not 299, but close enough.
-        assert_eq!(rad_per_sec_to_dxl_oriented_speed(-3.4871678454846697), 299);
+        assert_eq!(rad_per_sec_to_dxl_oriented_speed(-3.4871678454846697), 300);
         assert_eq!(
             rad_per_sec_to_dxl_oriented_speed(3.4871678454846697),
-            2048 + 299
+            2048 + 300
         );
     }
 
     #[test]
     fn torque_conversions() {
         assert_eq!(torque_to_dxl_abs_load(0.0), 0);
-        assert_eq!(torque_to_dxl_abs_load(50.0), 511);
+        assert_eq!(torque_to_dxl_abs_load(50.0), 512); // 511.5, rounded half away from zero
         assert_eq!(torque_to_dxl_abs_load(100.0), 1023);
 
         assert_eq!(dxl_load_to_abs_torque(0), 0.0);
@@ -227,7 +230,7 @@ mod tests {
         assert!((dxl_load_to_oriented_torque(511) + 50.0).abs() < 1e-1);
         assert!((dxl_load_to_oriented_torque(1024 + 512) - 50.0).abs() < 1e-1);
 
-        assert_eq!(oriented_torque_to_dxl_load(-50.0), 511);
-        assert_eq!(oriented_torque_to_dxl_load(50.0), 1024 + 511);
+        assert_eq!(oriented_torque_to_dxl_load(-50.0), 512);
+        assert_eq!(oriented_torque_to_dxl_load(50.0), 1024 + 512);
     }
 }

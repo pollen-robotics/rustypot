@@ -1,3 +1,16 @@
+## Unreleased
+
+- Round, instead of truncating, when converting a position, speed, offset, load, current,
+  PWM or voltage back to its raw register value, so a value read and written back is the
+  same raw value: `c.write_goal_position(id, c.read_present_position(id)[0])` moved one
+  MX or STS3215 position in seven one step (0.088°) down (#172). Covers the
+  `AnglePosition` of the AX, MX, XL330, SCS0009 and SCS0043, the STS3215 `Velocity` and
+  `Offset`, the SCS0009 `Velocity` and the `conv` helpers of the AX, MX, XL-320 and XL330.
+  A value halfway between two steps now goes to the step away from zero: 50 % of a
+  torque limit is 512 instead of 511, an STS3215 offset of π/2 is 1024 instead of 1023.
+  The AX position is capped at 1023 (150° itself is out of its range) and the STS3215
+  offset magnitude at 2047, so a value just past ±π no longer spills into the sign bit.
+
 ## Version 1.16.0
 
 - Add the STS3215 `async_write_flag` register (address 64, read-only), filling the gap

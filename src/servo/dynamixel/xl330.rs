@@ -108,7 +108,7 @@ impl Conversion for AnglePosition {
     }
 
     fn to_raw(value: f64) -> i32 {
-        (4096.0 * (PI + value) / (2.0 * PI)) as i32
+        (4096.0 * (PI + value) / (2.0 * PI)).round() as i32
     }
 }
 
@@ -127,7 +127,7 @@ pub mod conv {
     ///
     /// Works in joint and multi-turn mode
     pub fn radians_to_dxl_pos(rads: f32) -> i32 {
-        (4096.0 * (PI + rads) / (2.0 * PI)) as i32
+        (4096.0 * (PI + rads) / (2.0 * PI)).round() as i32
     }
 
     /// Dynamixel velocity in rpm
@@ -141,7 +141,7 @@ pub mod conv {
     /// It should be in [-velocity_limit, +velocity_limit] with an absolute max at 1023 (324.267rpm)
     /// Works for goal_current for instance
     pub fn rpm_to_dxl_vel(rpm: f32) -> i32 {
-        (rpm / 0.229) as i32
+        (rpm / 0.229).round() as i32
     }
 
     /// Dynamixel current to mA
@@ -155,7 +155,7 @@ pub mod conv {
     /// It should be in [-current_limit, +current_limit] with an absolute max at 1193 (3209.17mA)
     /// Works for goal_current for instance
     pub fn ma_to_dxl_current(current: f32) -> i16 {
-        (current / 1.0) as i16
+        (current / 1.0).round() as i16
     }
 
     /// Dxl Temperature (°C)
@@ -183,7 +183,7 @@ pub mod conv {
     ///
     /// Works for pwm_limit
     pub fn percentage_to_dxl_pwm(pwm: f32) -> u16 {
-        (pwm / 0.113) as u16
+        (pwm / 0.113).round() as u16
     }
 
     /// Dynamixel voltage to V
@@ -197,6 +197,6 @@ pub mod conv {
     ///
     /// Works for voltage_limit
     pub fn volt_to_dxl(volt: f32) -> u16 {
-        (volt / 0.1) as u16
+        (volt / 0.1).round() as u16
     }
 }
