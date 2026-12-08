@@ -8,6 +8,8 @@
 
 use std::collections::BTreeMap;
 
+#[cfg(feature = "serialport")]
+use crate::transport::SerialPortTransport;
 use crate::SerialTransport;
 #[cfg(feature = "serialport")]
 use serialport::SerialPort;
@@ -70,7 +72,7 @@ impl ServoDefinition {
         id: u8,
         name: &str,
     ) -> Result<i64> {
-        self.read_register_on_transport(dph, port, id, name)
+        self.read_register_on_transport(dph, &mut SerialPortTransport(port), id, name)
     }
 
     pub(crate) fn read_register_on_transport(
@@ -96,7 +98,7 @@ impl ServoDefinition {
         id: u8,
         name: &str,
     ) -> Result<(i64, StatusError)> {
-        self.read_register_with_error_on_transport(dph, port, id, name)
+        self.read_register_with_error_on_transport(dph, &mut SerialPortTransport(port), id, name)
     }
 
     pub(crate) fn read_register_with_error_on_transport(
@@ -124,7 +126,7 @@ impl ServoDefinition {
         name: &str,
         value: i64,
     ) -> Result<()> {
-        self.write_register_on_transport(dph, port, id, name, value)
+        self.write_register_on_transport(dph, &mut SerialPortTransport(port), id, name, value)
     }
 
     pub(crate) fn write_register_on_transport(
@@ -156,7 +158,13 @@ impl ServoDefinition {
         name: &str,
         value: i64,
     ) -> Result<StatusError> {
-        self.write_register_with_error_on_transport(dph, port, id, name, value)
+        self.write_register_with_error_on_transport(
+            dph,
+            &mut SerialPortTransport(port),
+            id,
+            name,
+            value,
+        )
     }
 
     pub(crate) fn write_register_with_error_on_transport(
@@ -191,7 +199,12 @@ impl ServoDefinition {
         ids: &[u8],
         name: &str,
     ) -> Result<Vec<i64>> {
-        sync_read_register_on_transport(dph, port, &self.motors(ids), name)
+        sync_read_register_on_transport(
+            dph,
+            &mut SerialPortTransport(port),
+            &self.motors(ids),
+            name,
+        )
     }
 
     /// Same as [`sync_read_register`](Self::sync_read_register), plus each motor's error
@@ -204,7 +217,12 @@ impl ServoDefinition {
         ids: &[u8],
         name: &str,
     ) -> Result<Vec<(i64, StatusError)>> {
-        sync_read_register_with_error_on_transport(dph, port, &self.motors(ids), name)
+        sync_read_register_with_error_on_transport(
+            dph,
+            &mut SerialPortTransport(port),
+            &self.motors(ids),
+            name,
+        )
     }
 
     /// Sync write `values` to register `name` of `ids`, one value per id, each encoded
@@ -218,7 +236,13 @@ impl ServoDefinition {
         name: &str,
         values: &[i64],
     ) -> Result<()> {
-        sync_write_register_on_transport(dph, port, &self.motors(ids), name, values)
+        sync_write_register_on_transport(
+            dph,
+            &mut SerialPortTransport(port),
+            &self.motors(ids),
+            name,
+            values,
+        )
     }
 
     /// Which of `ids` answer, with their model number read as this definition lays it
@@ -235,7 +259,7 @@ impl ServoDefinition {
         port: &mut dyn SerialPort,
         ids: &[u8],
     ) -> Result<BTreeMap<u8, u16>> {
-        self.scan_on_transport(dph, port, ids)
+        self.scan_on_transport(dph, &mut SerialPortTransport(port), ids)
     }
 
     pub(crate) fn scan_on_transport(
@@ -273,7 +297,7 @@ impl ServoDefinition {
         port: &mut dyn SerialPort,
         ids: &[u8],
     ) -> Result<BTreeMap<u8, u16>> {
-        self.broadcast_scan_on_transport(dph, port, ids)
+        self.broadcast_scan_on_transport(dph, &mut SerialPortTransport(port), ids)
     }
 
     pub(crate) fn broadcast_scan_on_transport(
@@ -322,7 +346,7 @@ impl ServoDefinition {
         id: u8,
         new_id: u8,
     ) -> Result<()> {
-        self.change_id_on_transport(dph, port, id, new_id)
+        self.change_id_on_transport(dph, &mut SerialPortTransport(port), id, new_id)
     }
 
     pub(crate) fn change_id_on_transport(
@@ -350,7 +374,7 @@ impl ServoDefinition {
         id: u8,
         baudrate: u32,
     ) -> Result<()> {
-        self.change_baudrate_on_transport(dph, port, id, baudrate)
+        self.change_baudrate_on_transport(dph, &mut SerialPortTransport(port), id, baudrate)
     }
 
     pub(crate) fn change_baudrate_on_transport(
@@ -385,7 +409,7 @@ impl ServoDefinition {
         port: &mut dyn SerialPort,
         id: u8,
     ) -> Result<()> {
-        self.reset_turn_count_on_transport(dph, port, id)
+        self.reset_turn_count_on_transport(dph, &mut SerialPortTransport(port), id)
     }
 
     pub(crate) fn reset_turn_count_on_transport(
@@ -413,7 +437,7 @@ impl ServoDefinition {
         port: &mut dyn SerialPort,
         id: u8,
     ) -> Result<()> {
-        self.reset_parameters_keep_id_on_transport(dph, port, id)
+        self.reset_parameters_keep_id_on_transport(dph, &mut SerialPortTransport(port), id)
     }
 
     pub(crate) fn reset_parameters_keep_id_on_transport(
@@ -571,7 +595,7 @@ pub fn sync_read_register(
     motors: &[(u8, ServoDefinition)],
     name: &str,
 ) -> Result<Vec<i64>> {
-    sync_read_register_on_transport(dph, port, motors, name)
+    sync_read_register_on_transport(dph, &mut SerialPortTransport(port), motors, name)
 }
 
 pub(crate) fn sync_read_register_on_transport(
@@ -605,7 +629,7 @@ pub fn sync_read_register_with_error(
     motors: &[(u8, ServoDefinition)],
     name: &str,
 ) -> Result<Vec<(i64, StatusError)>> {
-    sync_read_register_with_error_on_transport(dph, port, motors, name)
+    sync_read_register_with_error_on_transport(dph, &mut SerialPortTransport(port), motors, name)
 }
 
 pub(crate) fn sync_read_register_with_error_on_transport(
@@ -645,7 +669,7 @@ pub fn sync_write_register(
     name: &str,
     values: &[i64],
 ) -> Result<()> {
-    sync_write_register_on_transport(dph, port, motors, name, values)
+    sync_write_register_on_transport(dph, &mut SerialPortTransport(port), motors, name, values)
 }
 
 #[cfg(any(feature = "serialport", test))]

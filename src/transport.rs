@@ -20,39 +20,18 @@ pub trait SerialTransport: Read + Write + Send {
 mod native {
     use super::{Duration, Read, SerialTransport, Write};
     use serialport::SerialPort;
-    use std::io;
+    use std::{io, ops::DerefMut};
 
-    impl<T: SerialPort + ?Sized> SerialTransport for T {
-        fn bytes_to_read(&self) -> crate::Result<u32> {
-            Ok(SerialPort::bytes_to_read(self)?)
-        }
+    // Bus owns a port, while the low-level serial API borrows one.
+    pub(crate) struct SerialPortTransport<T>(pub(crate) T);
 
-        fn timeout(&self) -> Duration {
-            SerialPort::timeout(self)
-        }
-
-        fn set_timeout(&mut self, timeout: Duration) -> crate::Result<()> {
-            Ok(SerialPort::set_timeout(self, timeout)?)
-        }
-
-        fn baud_rate(&self) -> crate::Result<u32> {
-            Ok(SerialPort::baud_rate(self)?)
-        }
-
-        fn set_baud_rate(&mut self, baud_rate: u32) -> crate::Result<()> {
-            Ok(SerialPort::set_baud_rate(self, baud_rate)?)
-        }
-    }
-
-    pub(crate) struct SerialPortTransport(pub(crate) Box<dyn SerialPort>);
-
-    impl Read for SerialPortTransport {
+    impl<T: DerefMut<Target: SerialPort>> Read for SerialPortTransport<T> {
         fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
             self.0.read(buffer)
         }
     }
 
-    impl Write for SerialPortTransport {
+    impl<T: DerefMut<Target: SerialPort>> Write for SerialPortTransport<T> {
         fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
             self.0.write(buffer)
         }
@@ -62,25 +41,25 @@ mod native {
         }
     }
 
-    impl SerialTransport for SerialPortTransport {
+    impl<T: DerefMut<Target: SerialPort> + Send> SerialTransport for SerialPortTransport<T> {
         fn bytes_to_read(&self) -> crate::Result<u32> {
-            SerialTransport::bytes_to_read(self.0.as_ref())
+            Ok(self.0.bytes_to_read()?)
         }
 
         fn timeout(&self) -> Duration {
-            SerialTransport::timeout(self.0.as_ref())
+            self.0.timeout()
         }
 
         fn set_timeout(&mut self, timeout: Duration) -> crate::Result<()> {
-            SerialTransport::set_timeout(self.0.as_mut(), timeout)
+            Ok(self.0.set_timeout(timeout)?)
         }
 
         fn baud_rate(&self) -> crate::Result<u32> {
-            SerialTransport::baud_rate(self.0.as_ref())
+            Ok(self.0.baud_rate()?)
         }
 
         fn set_baud_rate(&mut self, baud_rate: u32) -> crate::Result<()> {
-            SerialTransport::set_baud_rate(self.0.as_mut(), baud_rate)
+            Ok(self.0.set_baud_rate(baud_rate)?)
         }
     }
 }

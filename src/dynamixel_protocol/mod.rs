@@ -1,3 +1,5 @@
+#[cfg(feature = "serialport")]
+use crate::transport::SerialPortTransport;
 use crate::SerialTransport;
 
 mod packet;
@@ -174,8 +176,8 @@ impl DynamixelProtocolHandler {
     #[cfg(feature = "serialport")]
     pub fn ping(&self, serial_port: &mut dyn serialport::SerialPort, id: u8) -> Result<bool> {
         match &self.protocol {
-            ProtocolKind::V1(p) => p.ping(serial_port, id),
-            ProtocolKind::V2(p, _) => p.ping(serial_port, id),
+            ProtocolKind::V1(p) => p.ping(&mut SerialPortTransport(serial_port), id),
+            ProtocolKind::V2(p, _) => p.ping(&mut SerialPortTransport(serial_port), id),
         }
     }
 
@@ -190,7 +192,7 @@ impl DynamixelProtocolHandler {
     /// Dynamixel and Feetech SCS stay silent, which reads as no motor at all.
     #[cfg(feature = "serialport")]
     pub fn broadcast_ping(&self, serial_port: &mut dyn serialport::SerialPort) -> Result<Vec<u8>> {
-        self.broadcast_ping_on_transport(serial_port)
+        self.broadcast_ping_on_transport(&mut SerialPortTransport(serial_port))
     }
 
     pub(crate) fn broadcast_ping_on_transport(
@@ -231,8 +233,8 @@ impl DynamixelProtocolHandler {
     #[cfg(feature = "serialport")]
     pub fn reboot(&self, serial_port: &mut dyn serialport::SerialPort, id: u8) -> Result<bool> {
         match &self.protocol {
-            ProtocolKind::V1(p) => p.reboot(serial_port, id),
-            ProtocolKind::V2(p, _) => p.reboot(serial_port, id),
+            ProtocolKind::V1(p) => p.reboot(&mut SerialPortTransport(serial_port), id),
+            ProtocolKind::V2(p, _) => p.reboot(&mut SerialPortTransport(serial_port), id),
         }
     }
 
@@ -248,8 +250,13 @@ impl DynamixelProtocolHandler {
         conserve_id_only: bool,
         conserve_id_and_baudrate: bool,
     ) -> Result<()> {
-        self.factory_reset_with_error(serial_port, id, conserve_id_only, conserve_id_and_baudrate)
-            .map(|_| ())
+        self.factory_reset_with_error(
+            &mut SerialPortTransport(serial_port),
+            id,
+            conserve_id_only,
+            conserve_id_and_baudrate,
+        )
+        .map(|_| ())
     }
 
     fn factory_reset_with_error(
@@ -310,7 +317,7 @@ impl DynamixelProtocolHandler {
         serial_port: &mut dyn serialport::SerialPort,
         id: u8,
     ) -> Result<StatusError> {
-        self.reset_turn_count_on_transport(serial_port, id)
+        self.reset_turn_count_on_transport(&mut SerialPortTransport(serial_port), id)
     }
 
     pub(crate) fn reset_turn_count_on_transport(
@@ -373,7 +380,7 @@ impl DynamixelProtocolHandler {
         addr: u8,
         length: u8,
     ) -> Result<Vec<u8>> {
-        self.read_on_transport(serial_port, id, addr, length)
+        self.read_on_transport(&mut SerialPortTransport(serial_port), id, addr, length)
     }
 
     pub(crate) fn read_on_transport(
@@ -428,7 +435,7 @@ impl DynamixelProtocolHandler {
         addr: u8,
         data: &[u8],
     ) -> Result<()> {
-        self.write_on_transport(serial_port, id, addr, data)
+        self.write_on_transport(&mut SerialPortTransport(serial_port), id, addr, data)
     }
 
     pub(crate) fn write_on_transport(
@@ -471,7 +478,7 @@ impl DynamixelProtocolHandler {
         addr: u8,
         length: u8,
     ) -> Result<(Vec<u8>, StatusError)> {
-        self.read_with_error_on_transport(serial_port, id, addr, length)
+        self.read_with_error_on_transport(&mut SerialPortTransport(serial_port), id, addr, length)
     }
 
     pub(crate) fn read_with_error_on_transport(
@@ -500,7 +507,7 @@ impl DynamixelProtocolHandler {
         addr: u8,
         data: &[u8],
     ) -> Result<StatusError> {
-        self.write_with_error_on_transport(serial_port, id, addr, data)
+        self.write_with_error_on_transport(&mut SerialPortTransport(serial_port), id, addr, data)
     }
 
     pub(crate) fn write_with_error_on_transport(
@@ -529,7 +536,7 @@ impl DynamixelProtocolHandler {
     ) -> Result<Vec<u8>> {
         match &self.protocol {
             ProtocolKind::V1(p) => {
-                let res = p.write_fb(serial_port, id, addr, data);
+                let res = p.write_fb(&mut SerialPortTransport(serial_port), id, addr, data);
                 self.sleep_post_delay();
                 res
             }
@@ -582,7 +589,7 @@ impl DynamixelProtocolHandler {
         addr: u8,
         length: u8,
     ) -> Result<Vec<Vec<u8>>> {
-        self.sync_read_on_transport(serial_port, ids, addr, length)
+        self.sync_read_on_transport(&mut SerialPortTransport(serial_port), ids, addr, length)
     }
 
     pub(crate) fn sync_read_on_transport(
@@ -616,7 +623,12 @@ impl DynamixelProtocolHandler {
         addr: u8,
         length: u8,
     ) -> Result<Vec<(Vec<u8>, StatusError)>> {
-        self.sync_read_with_error_on_transport(serial_port, ids, addr, length)
+        self.sync_read_with_error_on_transport(
+            &mut SerialPortTransport(serial_port),
+            ids,
+            addr,
+            length,
+        )
     }
 
     pub(crate) fn sync_read_with_error_on_transport(
@@ -685,7 +697,7 @@ impl DynamixelProtocolHandler {
         addr: u8,
         length: u8,
     ) -> Result<Vec<Vec<u8>>> {
-        self.fast_sync_read_on_transport(serial_port, ids, addr, length)
+        self.fast_sync_read_on_transport(&mut SerialPortTransport(serial_port), ids, addr, length)
     }
 
     #[cfg(any(feature = "serialport", test))]
@@ -747,7 +759,7 @@ impl DynamixelProtocolHandler {
         addr: u8,
         data: &[Vec<u8>],
     ) -> Result<()> {
-        self.sync_write_on_transport(serial_port, ids, addr, data)
+        self.sync_write_on_transport(&mut SerialPortTransport(serial_port), ids, addr, data)
     }
 
     pub(crate) fn sync_write_on_transport(

@@ -69,7 +69,6 @@ impl io::Write for FakePort {
     }
 }
 
-#[cfg(not(feature = "serialport"))]
 impl crate::SerialTransport for FakePort {
     fn bytes_to_read(&self) -> crate::Result<u32> {
         Ok(0)
