@@ -4,7 +4,7 @@ use std::io;
 use crate::bus::Bus;
 use crate::servo::conversion::Conversion;
 use crate::servo::dynamixel::mx::AnglePosition;
-use crate::{generate_servo, Result, StatusError};
+use crate::{generate_servo, StatusError};
 
 generate_servo!(
     STS3215, v1,
@@ -178,7 +178,7 @@ pub struct Telemetry {
 ///
 /// All IDs must be registered on the bus with the STS3215 definition. An empty
 /// request returns an empty vector without sending a packet.
-pub fn sync_read_telemetry(bus: &mut Bus, ids: &[u8]) -> Result<Vec<Telemetry>> {
+pub fn sync_read_telemetry(bus: &mut Bus, ids: &[u8]) -> crate::Result<Vec<Telemetry>> {
     for &id in ids {
         let definition = bus.definition(id)?;
         if definition != DEFINITION {
