@@ -320,7 +320,6 @@ impl DynamixelProtocolHandler {
                 let timeout = serial_port.timeout();
                 let res = serial_port
                     .set_timeout(timeout.max(CLEAR_TIMEOUT))
-                    .map_err(Into::into)
                     .and_then(|()| p.reset_turn_count(serial_port, id));
                 serial_port.set_timeout(timeout)?;
                 res

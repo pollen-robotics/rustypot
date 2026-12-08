@@ -44,14 +44,14 @@ macro_rules! generate_servo {
                 /// Motors set to another rate stop answering until they are switched
                 /// too; this is how a bus is probed at each rate a motor might be at.
                 pub fn set_baudrate(&mut self, baudrate: u32) -> $crate::Result<()> {
-                    Ok(self.serial_port.as_mut().unwrap().set_baud_rate(baudrate)?)
+                    self.serial_port.as_mut().unwrap().set_baud_rate(baudrate)
                 }
 
                 /// Give the open serial port a new read timeout.
                 ///
                 /// This bounds every transaction with a motor that does not answer.
                 pub fn set_timeout(&mut self, timeout: std::time::Duration) -> $crate::Result<()> {
-                    Ok(self.serial_port.as_mut().unwrap().set_timeout(timeout)?)
+                    self.serial_port.as_mut().unwrap().set_timeout(timeout)
                 }
             }
 

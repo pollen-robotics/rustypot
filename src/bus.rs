@@ -456,12 +456,12 @@ impl Bus {
 
     /// Switch the open serial port to `baudrate`.
     pub fn set_baudrate(&mut self, baudrate: u32) -> Result<()> {
-        Ok(self.serial_port.set_baud_rate(baudrate)?)
+        self.serial_port.set_baud_rate(baudrate)
     }
 
     /// Give the open serial port a new read timeout.
     pub fn set_timeout(&mut self, timeout: Duration) -> Result<()> {
-        Ok(self.serial_port.set_timeout(timeout)?)
+        self.serial_port.set_timeout(timeout)
     }
 
     /// Run `op`, and run it again up to `retries` more times while it fails on the bus.
