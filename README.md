@@ -14,25 +14,13 @@ Rustypot is a communication library for Dynamixel/Feetech motors. It is notably 
 
 ## Feature Overview
 
-* Relies on [serialport](https://docs.rs/serialport/latest/serialport/) for serial communication
+* Uses [serialport](https://docs.rs/serialport/latest/serialport/) by default for operating system serial ports
 * Support for dynamixel protocol v1 and v2 (can also use both on the same bus)
 * Support for sync read and sync write operations, plus fast sync read (protocol v2, instruction 0x8A) to read a whole bus in a single status packet
 * Easy support for new type of motors (register definition through macros). Currently support for dynamixel XL320, XL330, XL430, XM430, MX*, AX*, Orbita 2D & 3D.
 * Pure Rust plus python bindings (using [pyo3](https://pyo3.rs/)).
 
 To add new servo, please refer to the [Servo documentation](./src/servo/README.md).
-
-## Custom serial transports
-
-Use `Bus::with_transport` with an implementation of `rustypot::SerialTransport`.
-It uses the same packet handling and register definitions as `Bus::new`.
-The transport supplies byte I/O and serial settings, and handles line
-direction when the bus is half duplex.
-
-The `serialport` feature is enabled by default. It provides the native
-serial constructors and the low-level and typed controller APIs. Disable
-default features when using `Bus` with a custom transport. Python bindings
-enable the native serial adapter.
 
 ## Wizard
 
@@ -46,6 +34,16 @@ It exposes three APIs, from the wire up:
 * `Bus` and `ServoDefinition`: a higher-level, family-agnostic API, designed mostly for the [LeRobot](https://github.com/huggingface/lerobot) library. Motors of several models and of both protocols on one port, registers by name, the facts about each servo, finding and setting up motors, and the torque of a whole bus. Some of its choices are LeRobot conventions rather than vendor rules; the controllers stay the per-servo API underneath.
 
 See the examples below for usage.
+
+### Custom serial transports
+
+Rust callers with their own serial I/O can use `Bus::with_transport` and implement
+`SerialTransport`. The transport handles byte I/O, timeouts, baud rate, and
+direction switching on half-duplex links.
+
+Disable default features to build `Bus` and the servo definitions without
+`serialport`. The low-level serial API, generated controllers, and Python
+bindings use the default serial adapter.
 
 ### Examples
 ```rust
