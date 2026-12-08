@@ -1,8 +1,10 @@
 use std::f64::consts::PI;
+use std::io;
 
-use crate::generate_servo;
+use crate::bus::Bus;
 use crate::servo::conversion::Conversion;
 use crate::servo::dynamixel::mx::AnglePosition;
+use crate::{generate_servo, Result, StatusError};
 
 generate_servo!(
     STS3215, v1,
@@ -155,8 +157,129 @@ impl Conversion for Offset {
     }
 }
 
+/// The contiguous STS3215 telemetry block at addresses 56–65 and its packet status.
+///
+/// Position, speed and load are decoded from sign-magnitude register values.
+/// All values are in register units.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Telemetry {
+    pub position_steps: i16,
+    pub speed_steps_per_second: i16,
+    /// Signed load in tenths of a percent.
+    pub load_tenths_percent: i16,
+    pub voltage_tenths_volt: u8,
+    pub temperature_celsius: u8,
+    pub async_write_flag: u8,
+    pub servo_status: u8,
+    pub packet_status: StatusError,
+}
+
+/// Read the STS3215 telemetry block for each ID, in the requested order.
+///
+/// All IDs must be registered on the bus with the STS3215 definition. An empty
+/// request returns an empty vector without sending a packet.
+pub fn sync_read_telemetry(bus: &mut Bus, ids: &[u8]) -> Result<Vec<Telemetry>> {
+    for &id in ids {
+        let definition = bus.definition(id)?;
+        if definition != DEFINITION {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "Motor {id} uses {}, expected {}",
+                    definition.name, DEFINITION.name
+                ),
+            )
+            .into());
+        }
+    }
+
+    const TELEMETRY_REGISTERS: [&str; 7] = [
+        "present_position",
+        "present_speed",
+        "present_load",
+        "present_voltage",
+        "present_temperature",
+        "async_write_flag",
+        "status",
+    ];
+    bus.sync_read_block_with_error(ids, &TELEMETRY_REGISTERS)?
+        .into_iter()
+        .map(|(values, packet_status)| {
+            let [position, speed, load, voltage, temperature, async_write_flag, servo_status] =
+                values.as_slice()
+            else {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Invalid STS3215 telemetry block",
+                )
+                .into());
+            };
+            Ok(Telemetry {
+                position_steps: i16::try_from(*position)?,
+                speed_steps_per_second: i16::try_from(*speed)?,
+                load_tenths_percent: i16::try_from(*load)?,
+                voltage_tenths_volt: u8::try_from(*voltage)?,
+                temperature_celsius: u8::try_from(*temperature)?,
+                async_write_flag: u8::try_from(*async_write_flag)?,
+                servo_status: u8::try_from(*servo_status)?,
+                packet_status,
+            })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn telemetry_uses_register_units_and_keeps_both_status_fields() {
+        use std::collections::BTreeMap;
+
+        use super::{sync_read_telemetry, Bus, StatusError, Telemetry, DEFINITION};
+        use crate::fake_port::FakePort;
+        use crate::servo::feetech::scs0009;
+
+        let port = FakePort::new(vec![vec![
+            0xff, 0xff, 0x07, 0x0c, 0x20, 0x34, 0x12, 0x64, 0x80, 0x2c, 0x05, 0x75, 0x29, 0x01,
+            0x08, 0xca, 0xff, 0xff, 0x03, 0x0c, 0x00, 0x00, 0x08, 0x32, 0x00, 0x64, 0x00, 0x78,
+            0x26, 0x00, 0x00, 0xb4,
+        ]]);
+        let written = port.written();
+        let mut bus = Bus::new(
+            Box::new(port),
+            BTreeMap::from([(3, DEFINITION), (7, DEFINITION), (9, scs0009::DEFINITION)]),
+        );
+
+        assert!(sync_read_telemetry(&mut bus, &[]).unwrap().is_empty());
+        assert!(sync_read_telemetry(&mut bus, &[7, 9]).is_err());
+        assert!(written.lock().unwrap().is_empty());
+        assert_eq!(
+            sync_read_telemetry(&mut bus, &[7, 3]).unwrap(),
+            [
+                Telemetry {
+                    position_steps: 0x1234,
+                    speed_steps_per_second: -100,
+                    load_tenths_percent: -300,
+                    voltage_tenths_volt: 117,
+                    temperature_celsius: 41,
+                    async_write_flag: 1,
+                    servo_status: 8,
+                    packet_status: StatusError::new(0x20),
+                },
+                Telemetry {
+                    position_steps: 2048,
+                    speed_steps_per_second: 50,
+                    load_tenths_percent: 100,
+                    voltage_tenths_volt: 120,
+                    temperature_celsius: 38,
+                    async_write_flag: 0,
+                    servo_status: 0,
+                    packet_status: StatusError::new(0),
+                },
+            ],
+        );
+        assert_eq!(written.lock().unwrap().len(), 1);
+    }
+
     #[test]
     fn aliases_share_their_register() {
         use crate::servo::feetech::sts3215::register;
