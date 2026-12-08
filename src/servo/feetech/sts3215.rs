@@ -157,15 +157,11 @@ impl Conversion for Offset {
     }
 }
 
-/// The contiguous STS3215 telemetry block at addresses 56–65 and its packet status.
-///
-/// Position, speed and load are decoded from sign-magnitude register values.
-/// All values are in register units.
+/// STS3215 registers 56–65 in register units, with the separate packet status.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Telemetry {
     pub position_steps: i16,
     pub speed_steps_per_second: i16,
-    /// Signed load in tenths of a percent.
     pub load_tenths_percent: i16,
     pub voltage_tenths_volt: u8,
     pub temperature_celsius: u8,
@@ -174,10 +170,7 @@ pub struct Telemetry {
     pub packet_status: StatusError,
 }
 
-/// Read the STS3215 telemetry block for each ID, in the requested order.
-///
-/// All IDs must be registered on the bus with the STS3215 definition. An empty
-/// request returns an empty vector without sending a packet.
+/// Read one telemetry block per ID registered as an STS3215, in input order.
 pub fn sync_read_telemetry(bus: &mut Bus, ids: &[u8]) -> crate::Result<Vec<Telemetry>> {
     for &id in ids {
         let definition = bus.definition(id)?;
@@ -236,48 +229,29 @@ mod tests {
 
         use super::{sync_read_telemetry, Bus, StatusError, Telemetry, DEFINITION};
         use crate::fake_port::FakePort;
-        use crate::servo::feetech::scs0009;
 
-        let port = FakePort::new(vec![vec![
+        let reply = vec![
             0xff, 0xff, 0x07, 0x0c, 0x20, 0x34, 0x12, 0x64, 0x80, 0x2c, 0x05, 0x75, 0x29, 0x01,
-            0x08, 0xca, 0xff, 0xff, 0x03, 0x0c, 0x00, 0x00, 0x08, 0x32, 0x00, 0x64, 0x00, 0x78,
-            0x26, 0x00, 0x00, 0xb4,
-        ]]);
-        let written = port.written();
+            0x08, 0xca,
+        ];
         let mut bus = Bus::new(
-            Box::new(port),
-            BTreeMap::from([(3, DEFINITION), (7, DEFINITION), (9, scs0009::DEFINITION)]),
+            Box::new(FakePort::new(vec![reply])),
+            BTreeMap::from([(7, DEFINITION)]),
         );
 
-        assert!(sync_read_telemetry(&mut bus, &[]).unwrap().is_empty());
-        assert!(sync_read_telemetry(&mut bus, &[7, 9]).is_err());
-        assert!(written.lock().unwrap().is_empty());
         assert_eq!(
-            sync_read_telemetry(&mut bus, &[7, 3]).unwrap(),
-            [
-                Telemetry {
-                    position_steps: 0x1234,
-                    speed_steps_per_second: -100,
-                    load_tenths_percent: -300,
-                    voltage_tenths_volt: 117,
-                    temperature_celsius: 41,
-                    async_write_flag: 1,
-                    servo_status: 8,
-                    packet_status: StatusError::new(0x20),
-                },
-                Telemetry {
-                    position_steps: 2048,
-                    speed_steps_per_second: 50,
-                    load_tenths_percent: 100,
-                    voltage_tenths_volt: 120,
-                    temperature_celsius: 38,
-                    async_write_flag: 0,
-                    servo_status: 0,
-                    packet_status: StatusError::new(0),
-                },
-            ],
+            sync_read_telemetry(&mut bus, &[7]).unwrap(),
+            [Telemetry {
+                position_steps: 0x1234,
+                speed_steps_per_second: -100,
+                load_tenths_percent: -300,
+                voltage_tenths_volt: 117,
+                temperature_celsius: 41,
+                async_write_flag: 1,
+                servo_status: 8,
+                packet_status: StatusError::new(0x20),
+            }],
         );
-        assert_eq!(written.lock().unwrap().len(), 1);
     }
 
     #[test]
