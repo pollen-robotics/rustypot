@@ -1,4 +1,4 @@
-use serialport::SerialPort;
+use crate::SerialTransport;
 
 mod packet;
 use packet::{InstructionPacket, Packet, StatusPacket};
@@ -33,6 +33,8 @@ impl DynamixelProtocolHandler {
     ///
     /// # Examples
     /// ```no_run
+    /// # #[cfg(feature = "serialport")]
+    /// # {
     /// use rustypot::{DynamixelProtocolHandler, servo::dynamixel::mx};
     /// use std::time::Duration;
     ///
@@ -46,6 +48,7 @@ impl DynamixelProtocolHandler {
     /// let pos =
     ///     mx::read_present_position(&dph, serial_port.as_mut(), 11).expect("Communication error");
     /// println!("Motor MX ID: 11 present position: {:?}", pos);
+    /// # }
     /// ```
     pub fn v1() -> Self {
         DynamixelProtocolHandler {
@@ -59,6 +62,8 @@ impl DynamixelProtocolHandler {
     ///
     /// # Examples
     /// ```no_run
+    /// # #[cfg(feature = "serialport")]
+    /// # {
     /// use rustypot::{DynamixelProtocolHandler, servo::dynamixel::xl320};
     /// use std::time::Duration;
     ///
@@ -72,6 +77,7 @@ impl DynamixelProtocolHandler {
     /// let pos =
     ///     xl320::read_present_position(&dph, serial_port.as_mut(), 11).expect("Communication error");
     /// println!("Motor XL-320 ID: 11 present position: {:?}", pos);
+    /// # }
     /// ```
     pub fn v2() -> Self {
         DynamixelProtocolHandler {
@@ -153,6 +159,8 @@ impl DynamixelProtocolHandler {
     ///
     /// # Examples
     /// ```no_run
+    /// # #[cfg(feature = "serialport")]
+    /// # {
     /// use rustypot::DynamixelProtocolHandler;
     /// use std::time::Duration;
     ///
@@ -170,8 +178,9 @@ impl DynamixelProtocolHandler {
     ///     true => println!("Motor 42 found!"),
     ///     false => println!("Motor 42 did not respond"),
     /// }
+    /// # }
     /// ```
-    pub fn ping(&self, serial_port: &mut dyn serialport::SerialPort, id: u8) -> Result<bool> {
+    pub fn ping(&self, serial_port: &mut (impl SerialTransport + ?Sized), id: u8) -> Result<bool> {
         match &self.protocol {
             ProtocolKind::V1(p) => p.ping(serial_port, id),
             ProtocolKind::V2(p, _) => p.ping(serial_port, id),
@@ -187,7 +196,10 @@ impl DynamixelProtocolHandler {
     ///
     /// Only some firmwares answer: protocol v2 Dynamixel and Feetech STS do, protocol v1
     /// Dynamixel and Feetech SCS stay silent, which reads as no motor at all.
-    pub fn broadcast_ping(&self, serial_port: &mut dyn serialport::SerialPort) -> Result<Vec<u8>> {
+    pub fn broadcast_ping(
+        &self,
+        serial_port: &mut (impl SerialTransport + ?Sized),
+    ) -> Result<Vec<u8>> {
         let window = self.broadcast_ping_window(serial_port.baud_rate()?);
         let timeout = serial_port.timeout();
         let ids = match &self.protocol {
@@ -219,7 +231,11 @@ impl DynamixelProtocolHandler {
     ///
     /// Reboot the motor with specified `id`.
     /// Returns an [CommunicationErrorKind] if the communication fails.
-    pub fn reboot(&self, serial_port: &mut dyn serialport::SerialPort, id: u8) -> Result<bool> {
+    pub fn reboot(
+        &self,
+        serial_port: &mut (impl SerialTransport + ?Sized),
+        id: u8,
+    ) -> Result<bool> {
         match &self.protocol {
             ProtocolKind::V1(p) => p.reboot(serial_port, id),
             ProtocolKind::V2(p, _) => p.reboot(serial_port, id),
@@ -232,7 +248,7 @@ impl DynamixelProtocolHandler {
     /// Please note that conserving ID and/or Baudrate is only supported on protocol v2.
     pub fn factory_reset(
         &self,
-        serial_port: &mut dyn serialport::SerialPort,
+        serial_port: &mut (impl SerialTransport + ?Sized),
         id: u8,
         conserve_id_only: bool,
         conserve_id_and_baudrate: bool,
@@ -243,7 +259,7 @@ impl DynamixelProtocolHandler {
 
     fn factory_reset_with_error(
         &self,
-        port: &mut dyn SerialPort,
+        port: &mut (impl SerialTransport + ?Sized),
         id: u8,
         conserve_id_only: bool,
         conserve_id_and_baudrate: bool,
@@ -262,7 +278,7 @@ impl DynamixelProtocolHandler {
 
     pub(crate) fn reset_feetech_parameters(
         &self,
-        port: &mut dyn SerialPort,
+        port: &mut (impl SerialTransport + ?Sized),
         id: u8,
     ) -> Result<StatusError> {
         if self.protocol_version() != 1 {
@@ -295,7 +311,7 @@ impl DynamixelProtocolHandler {
     /// afterwards.
     pub fn reset_turn_count(
         &self,
-        serial_port: &mut dyn serialport::SerialPort,
+        serial_port: &mut (impl SerialTransport + ?Sized),
         id: u8,
     ) -> Result<StatusError> {
         let res = match &self.protocol {
@@ -330,6 +346,8 @@ impl DynamixelProtocolHandler {
     ///
     /// # Examples
     /// ```no_run
+    /// # #[cfg(feature = "serialport")]
+    /// # {
     /// use rustypot::DynamixelProtocolHandler;
     /// use std::time::Duration;
     ///
@@ -345,10 +363,11 @@ impl DynamixelProtocolHandler {
     ///     .read(serial_port.as_mut(), 10, 36, 2)
     ///     .expect("Communication error");
     /// assert_eq!(bytes.len(), 2);
+    /// # }
     /// ```
     pub fn read(
         &self,
-        serial_port: &mut dyn serialport::SerialPort,
+        serial_port: &mut (impl SerialTransport + ?Sized),
         id: u8,
         addr: u8,
         length: u8,
@@ -376,6 +395,8 @@ impl DynamixelProtocolHandler {
     ///
     /// # Examples
     /// ```no_run
+    /// # #[cfg(feature = "serialport")]
+    /// # {
     /// use rustypot::DynamixelProtocolHandler;
     /// use std::time::Duration;
     ///
@@ -389,10 +410,11 @@ impl DynamixelProtocolHandler {
     /// // Write a single byte to register address 24 of motor 33
     /// dph.write(serial_port.as_mut(), 33, 24, &vec![0])
     ///    .expect("Communication error");
+    /// # }
     /// ```
     pub fn write(
         &self,
-        serial_port: &mut dyn serialport::SerialPort,
+        serial_port: &mut (impl SerialTransport + ?Sized),
         id: u8,
         addr: u8,
         data: &[u8],
@@ -424,7 +446,7 @@ impl DynamixelProtocolHandler {
     ///   read from the Hardware Error Status register.
     pub fn read_with_error(
         &self,
-        serial_port: &mut dyn serialport::SerialPort,
+        serial_port: &mut (impl SerialTransport + ?Sized),
         id: u8,
         addr: u8,
         length: u8,
@@ -442,7 +464,7 @@ impl DynamixelProtocolHandler {
     /// error field. See [DynamixelProtocolHandler::read_with_error].
     pub fn write_with_error(
         &self,
-        serial_port: &mut dyn serialport::SerialPort,
+        serial_port: &mut (impl SerialTransport + ?Sized),
         id: u8,
         addr: u8,
         data: &[u8],
@@ -458,7 +480,7 @@ impl DynamixelProtocolHandler {
 
     pub fn write_fb(
         &self,
-        serial_port: &mut dyn serialport::SerialPort,
+        serial_port: &mut (impl SerialTransport + ?Sized),
         id: u8,
         addr: u8,
         data: &[u8],
@@ -490,6 +512,8 @@ impl DynamixelProtocolHandler {
     ///
     /// # Examples
     /// ```no_run
+    /// # #[cfg(feature = "serialport")]
+    /// # {
     /// use rustypot::DynamixelProtocolHandler;
     /// use std::time::Duration;
     ///
@@ -509,10 +533,11 @@ impl DynamixelProtocolHandler {
     /// for bytes in resp {
     ///     assert_eq!(bytes.len(), 1);
     /// }
+    /// # }
     /// ```
     pub fn sync_read(
         &self,
-        serial_port: &mut dyn serialport::SerialPort,
+        serial_port: &mut (impl SerialTransport + ?Sized),
         ids: &[u8],
         addr: u8,
         length: u8,
@@ -535,7 +560,7 @@ impl DynamixelProtocolHandler {
     /// byte on each protocol.
     pub fn sync_read_with_error(
         &self,
-        serial_port: &mut dyn serialport::SerialPort,
+        serial_port: &mut (impl SerialTransport + ?Sized),
         ids: &[u8],
         addr: u8,
         length: u8,
@@ -574,6 +599,8 @@ impl DynamixelProtocolHandler {
     ///
     /// # Examples
     /// ```no_run
+    /// # #[cfg(feature = "serialport")]
+    /// # {
     /// use rustypot::DynamixelProtocolHandler;
     /// use std::time::Duration;
     ///
@@ -590,10 +617,11 @@ impl DynamixelProtocolHandler {
     ///     .expect("Communication error");
     ///
     /// assert_eq!(resp.len(), 3);
+    /// # }
     /// ```
     pub fn fast_sync_read(
         &self,
-        serial_port: &mut dyn serialport::SerialPort,
+        serial_port: &mut (impl SerialTransport + ?Sized),
         ids: &[u8],
         addr: u8,
         length: u8,
@@ -625,6 +653,8 @@ impl DynamixelProtocolHandler {
     ///
     /// # Examples
     /// ```no_run
+    /// # #[cfg(feature = "serialport")]
+    /// # {
     /// use rustypot::DynamixelProtocolHandler;
     /// use std::time::Duration;
     ///
@@ -640,10 +670,11 @@ impl DynamixelProtocolHandler {
     /// //  * writes 1 to register 25 of motor 41
     /// dph.sync_write(serial_port.as_mut(), &[40, 41], 25, &[vec![0], vec![1]])
     ///    .expect("Communication error");
+    /// # }
     /// ```
     pub fn sync_write(
         &self,
-        serial_port: &mut dyn serialport::SerialPort,
+        serial_port: &mut (impl SerialTransport + ?Sized),
         ids: &[u8],
         addr: u8,
         data: &[Vec<u8>],
@@ -701,7 +732,7 @@ fn read_data<P: Packet>(sp: &dyn StatusPacket<P>, length: u8) -> Result<Vec<u8>>
 }
 
 trait Protocol<P: Packet> {
-    fn ping(&self, port: &mut dyn SerialPort, id: u8) -> Result<bool> {
+    fn ping(&self, port: &mut (impl SerialTransport + ?Sized), id: u8) -> Result<bool> {
         self.send_instruction_packet(port, P::ping_packet(id).as_ref())?;
 
         Ok(self.read_status_packet(port, id).is_ok())
@@ -710,7 +741,11 @@ trait Protocol<P: Packet> {
     /// Ping the broadcast id, collect every byte that arrives until `window` closes, and
     /// return the ids of the status packets among them. Changes the port's timeout; the
     /// caller puts it back.
-    fn broadcast_ping(&self, port: &mut dyn SerialPort, window: Duration) -> Result<Vec<u8>> {
+    fn broadcast_ping(
+        &self,
+        port: &mut (impl SerialTransport + ?Sized),
+        window: Duration,
+    ) -> Result<Vec<u8>> {
         self.send_instruction_packet(port, P::ping_packet(P::BROADCAST_ID).as_ref())?;
         let deadline = Instant::now() + window;
         let mut received = Vec::new();
@@ -731,7 +766,7 @@ trait Protocol<P: Packet> {
         Ok(status_packet_ids::<P>(&received))
     }
 
-    fn reboot(&self, port: &mut dyn SerialPort, id: u8) -> Result<bool> {
+    fn reboot(&self, port: &mut (impl SerialTransport + ?Sized), id: u8) -> Result<bool> {
         self.send_instruction_packet(port, P::reboot_packet(id).as_ref())?;
 
         Ok(self.read_status_packet(port, id).is_ok())
@@ -739,7 +774,7 @@ trait Protocol<P: Packet> {
 
     fn factory_reset(
         &self,
-        port: &mut dyn SerialPort,
+        port: &mut (impl SerialTransport + ?Sized),
         id: u8,
         conserve_id_only: bool,
         conserve_id_and_baudrate: bool,
@@ -752,24 +787,36 @@ trait Protocol<P: Packet> {
             .map(|packet| packet.error_byte())
     }
 
-    fn reset_turn_count(&self, port: &mut dyn SerialPort, id: u8) -> Result<u8> {
+    fn reset_turn_count(&self, port: &mut (impl SerialTransport + ?Sized), id: u8) -> Result<u8> {
         self.send_instruction_packet(port, P::reset_turn_count_packet(id).as_ref())?;
         self.read_status_packet(port, id).map(|sp| sp.error_byte())
     }
 
-    fn read(&self, port: &mut dyn SerialPort, id: u8, addr: u8, length: u8) -> Result<Vec<u8>> {
+    fn read(
+        &self,
+        port: &mut (impl SerialTransport + ?Sized),
+        id: u8,
+        addr: u8,
+        length: u8,
+    ) -> Result<Vec<u8>> {
         self.send_instruction_packet(port, P::read_packet(id, addr, length).as_ref())?;
         let sp = self.read_status_packet(port, id)?;
         read_data(sp.as_ref(), length)
     }
-    fn write(&self, port: &mut dyn SerialPort, id: u8, addr: u8, data: &[u8]) -> Result<()> {
+    fn write(
+        &self,
+        port: &mut (impl SerialTransport + ?Sized),
+        id: u8,
+        addr: u8,
+        data: &[u8],
+    ) -> Result<()> {
         self.send_instruction_packet(port, P::write_packet(id, addr, data).as_ref())?;
         self.read_status_packet(port, id).map(|_| ())
     }
 
     fn read_with_error(
         &self,
-        port: &mut dyn SerialPort,
+        port: &mut (impl SerialTransport + ?Sized),
         id: u8,
         addr: u8,
         length: u8,
@@ -781,7 +828,7 @@ trait Protocol<P: Packet> {
 
     fn write_with_error(
         &self,
-        port: &mut dyn SerialPort,
+        port: &mut (impl SerialTransport + ?Sized),
         id: u8,
         addr: u8,
         data: &[u8],
@@ -792,7 +839,7 @@ trait Protocol<P: Packet> {
 
     fn write_fb(
         &self,
-        port: &mut dyn SerialPort,
+        port: &mut (impl SerialTransport + ?Sized),
         id: u8,
         addr: u8,
         data: &[u8],
@@ -804,7 +851,7 @@ trait Protocol<P: Packet> {
 
     fn sync_read(
         &self,
-        port: &mut dyn SerialPort,
+        port: &mut (impl SerialTransport + ?Sized),
         ids: &[u8],
         addr: u8,
         length: u8,
@@ -822,7 +869,7 @@ trait Protocol<P: Packet> {
     }
     fn sync_read_with_error(
         &self,
-        port: &mut dyn SerialPort,
+        port: &mut (impl SerialTransport + ?Sized),
         ids: &[u8],
         addr: u8,
         length: u8,
@@ -840,7 +887,7 @@ trait Protocol<P: Packet> {
     }
     fn sync_write(
         &self,
-        port: &mut dyn SerialPort,
+        port: &mut (impl SerialTransport + ?Sized),
         ids: &[u8],
         addr: u8,
         data: &[Vec<u8>],
@@ -854,7 +901,7 @@ trait Protocol<P: Packet> {
 
     fn flush_if_needed(
         &self,
-        port: &mut dyn SerialPort,
+        port: &mut (impl SerialTransport + ?Sized),
         max_retries: usize,
         flush_after_delay: Duration,
     ) -> Result<()> {
@@ -880,7 +927,7 @@ trait Protocol<P: Packet> {
 
     fn send_instruction_packet(
         &self,
-        port: &mut dyn SerialPort,
+        port: &mut (impl SerialTransport + ?Sized),
         packet: &dyn InstructionPacket<P>,
     ) -> Result<()> {
         // Before we send an instruction
@@ -900,7 +947,10 @@ trait Protocol<P: Packet> {
         }
     }
     /// Read one status packet off the wire, header included, without interpreting it.
-    fn read_status_packet_bytes(&self, port: &mut dyn SerialPort) -> Result<Vec<u8>> {
+    fn read_status_packet_bytes(
+        &self,
+        port: &mut (impl SerialTransport + ?Sized),
+    ) -> Result<Vec<u8>> {
         let mut header = vec![0u8; P::HEADER_SIZE];
         port.read_exact(&mut header)?;
 
@@ -919,19 +969,19 @@ trait Protocol<P: Packet> {
 
     fn read_status_packet(
         &self,
-        port: &mut dyn SerialPort,
+        port: &mut (impl SerialTransport + ?Sized),
         sender_id: u8,
     ) -> Result<Box<dyn StatusPacket<P>>> {
         let data = self.read_status_packet_bytes(port)?;
         P::status_packet(&data, sender_id)
     }
 
-    fn is_input_buffer_empty(&self, port: &mut dyn SerialPort) -> Result<bool> {
+    fn is_input_buffer_empty(&self, port: &mut (impl SerialTransport + ?Sized)) -> Result<bool> {
         let n = port.bytes_to_read()? as usize;
         Ok(n == 0)
     }
 
-    fn flush(&self, port: &mut dyn SerialPort) -> Result<()> {
+    fn flush(&self, port: &mut (impl SerialTransport + ?Sized)) -> Result<()> {
         let n = port.bytes_to_read()? as usize;
         if n > 0 {
             // log::info!("Needed to flush serial port ({n} bytes)...");

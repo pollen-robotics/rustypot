@@ -316,7 +316,7 @@ mod tests {
         let port = FakePort::new(vec![]);
         let settings = port.settings();
         let mut c = sts3215::Sts3215Controller::new()
-            .with_serial_port(Box::new(port))
+            .with_transport(Box::new(port))
             .with_protocol_v1();
 
         c.set_baudrate(57_600).unwrap();
@@ -336,7 +336,7 @@ mod tests {
         let port = FakePort::new(vec![]);
         let written = port.written();
         let mut c = xl430::Xl430Controller::new()
-            .with_serial_port(Box::new(port))
+            .with_transport(Box::new(port))
             .with_protocol_v2();
         let error = c.reset_turn_count(1).unwrap_err();
         assert!(matches!(
@@ -349,7 +349,7 @@ mod tests {
         let port = FakePort::new(vec![vec![0xFF, 0xFF, 0x01, 0x02, 0x00, 0xFC]]);
         let written = port.written();
         let mut c = sts3215::Sts3215Controller::new()
-            .with_serial_port(Box::new(port))
+            .with_transport(Box::new(port))
             .with_protocol_v1();
         assert!(c.reset_turn_count(1).unwrap().is_ok());
         assert_eq!(
@@ -369,7 +369,7 @@ mod tests {
         ]);
         let written = port.written();
         let mut c = sts3215::Sts3215Controller::new()
-            .with_serial_port(Box::new(port))
+            .with_transport(Box::new(port))
             .with_protocol_v1();
 
         // Sign-magnitude on bit 11: 0x0AC5 is -709.
@@ -414,7 +414,7 @@ mod tests {
         let port = FakePort::new(vec![vec![0xFF, 0xFF, 0x01, 0x02, 0x00, 0xFC]]);
         let written = port.written();
         let mut c = scs0009::Scs0009Controller::new()
-            .with_serial_port(Box::new(port))
+            .with_transport(Box::new(port))
             .with_protocol_v1();
 
         c.write_register(1, "goal_position", 0x1234).unwrap();
@@ -431,7 +431,7 @@ mod tests {
         let port = FakePort::new(vec![]);
         let written = port.written();
         let mut c = sts3215::Sts3215Controller::new()
-            .with_serial_port(Box::new(port))
+            .with_transport(Box::new(port))
             .with_protocol_v1();
 
         assert_eq!(
@@ -458,7 +458,7 @@ mod tests {
         ]);
         let written = port.written();
         let mut c = scs0009::Scs0009Controller::new()
-            .with_serial_port(Box::new(port))
+            .with_transport(Box::new(port))
             .with_protocol_v1();
 
         assert_eq!(
@@ -484,7 +484,7 @@ mod tests {
         let port = FakePort::new(vec![vec![], answer.clone()]);
         let written = port.written();
         let mut c = sts3215::Sts3215Controller::new()
-            .with_serial_port(Box::new(port))
+            .with_transport(Box::new(port))
             .with_protocol_v1();
         assert_eq!(
             c.with_retries(1, |c| c.read_register(1, "present_position"))
@@ -497,7 +497,7 @@ mod tests {
         let port = FakePort::new(vec![vec![], answer]);
         let written = port.written();
         let mut c = sts3215::Sts3215Controller::new()
-            .with_serial_port(Box::new(port))
+            .with_transport(Box::new(port))
             .with_protocol_v1();
         assert!(c
             .with_retries(0, |c| c.read_register(1, "present_position"))
@@ -512,7 +512,7 @@ mod tests {
         let port = FakePort::new(vec![]);
         let written = port.written();
         let mut c = sts3215::Sts3215Controller::new()
-            .with_serial_port(Box::new(port))
+            .with_transport(Box::new(port))
             .with_protocol_v1();
 
         let mut attempts = 0;
@@ -539,7 +539,7 @@ mod tests {
         ]);
         let settings = port.settings();
         let mut c = sts3215::Sts3215Controller::new()
-            .with_serial_port(Box::new(port))
+            .with_transport(Box::new(port))
             .with_protocol_v1();
 
         let found = c.scan(&[1, 2, 3]).unwrap();
@@ -563,7 +563,7 @@ mod tests {
         let port = FakePort::new(vec![]);
         let written = port.written();
         let mut c = sts3215::Sts3215Controller::new()
-            .with_serial_port(Box::new(port))
+            .with_transport(Box::new(port))
             .with_protocol_v1();
         assert!(c.scan_all().unwrap().is_empty());
         assert_eq!(written.lock().unwrap().len(), 254);
@@ -571,7 +571,7 @@ mod tests {
         let port = FakePort::new(vec![]);
         let written = port.written();
         let mut c = xl330::Xl330Controller::new()
-            .with_serial_port(Box::new(port))
+            .with_transport(Box::new(port))
             .with_protocol_v2();
         assert!(c.scan_all().unwrap().is_empty());
         assert_eq!(written.lock().unwrap().len(), 253);
@@ -593,7 +593,7 @@ mod tests {
         ]);
         let written = port.written();
         let mut c = sts3215::Sts3215Controller::new()
-            .with_serial_port(Box::new(port))
+            .with_transport(Box::new(port))
             .with_protocol_v1();
 
         let found = c.broadcast_scan(&[1, 2, 3]).unwrap();
@@ -608,7 +608,7 @@ mod tests {
         let port = FakePort::new(vec![]);
         let written = port.written();
         let mut c = xl330::Xl330Controller::new()
-            .with_serial_port(Box::new(port))
+            .with_transport(Box::new(port))
             .with_protocol_v2();
         assert!(c.broadcast_scan_all().unwrap().is_empty());
         assert_eq!(written.lock().unwrap().len(), 1);
@@ -621,7 +621,7 @@ mod tests {
         let port = FakePort::new(vec![]);
         let written = port.written();
         let mut c = scs0009::Scs0009Controller::new()
-            .with_serial_port(Box::new(port))
+            .with_transport(Box::new(port))
             .with_protocol_v1();
 
         let err = c.broadcast_scan_all().unwrap_err();

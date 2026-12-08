@@ -22,5 +22,7 @@ jobs:
       run: cargo build --verbose
     - name: Run tests
       run: cargo test --verbose
+    - name: Test without native serial ports
+      run: cargo test --no-default-features
     - name: Format
       run: cargo fmt --all -- --check

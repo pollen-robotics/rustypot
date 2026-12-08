@@ -22,6 +22,18 @@ Rustypot is a communication library for Dynamixel/Feetech motors. It is notably 
 
 To add new servo, please refer to the [Servo documentation](./src/servo/README.md).
 
+## Custom serial transports
+
+Use `Bus::with_transport` or a servo controller's `with_transport` with an
+implementation of `rustypot::SerialTransport`. Both use the same packet handling
+and register definitions as `Bus::new` and `with_serial_port`. The transport
+supplies byte I/O and serial settings, and handles line direction when the
+bus is half duplex.
+
+The `serialport` feature is enabled by default. Disable default features
+when the application supplies its own transport and does not need to open
+native serial ports. Python bindings enable the default serial adapter.
+
 ## Wizard
 
 If you want to quickly setup/check motors configuration, you can directly use a terminal UI built on top of rustypot: https://github.com/pollen-robotics/rustypot_wizard

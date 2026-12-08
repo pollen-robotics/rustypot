@@ -15,6 +15,8 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use crate::SerialTransport;
+#[cfg(feature = "serialport")]
 use serialport::SerialPort;
 
 use crate::servo::definition::{self, retrying, ServoDefinition, SyncWrite};
@@ -28,7 +30,7 @@ type Group = (u8, Vec<(usize, (u8, ServoDefinition))>);
 
 /// A serial port, a protocol handler for each protocol, and the definition of each motor.
 pub struct Bus {
-    serial_port: Box<dyn SerialPort>,
+    serial_port: Box<dyn SerialTransport>,
     /// Indexed by protocol version minus one.
     handlers: [DynamixelProtocolHandler; 2],
     motors: BTreeMap<u8, ServoDefinition>,
@@ -37,7 +39,16 @@ pub struct Bus {
 impl Bus {
     /// A bus over `serial_port` whose motors are `motors`, as id -> definition. Motors of
     /// both protocols can share the port.
+    #[cfg(feature = "serialport")]
     pub fn new(serial_port: Box<dyn SerialPort>, motors: BTreeMap<u8, ServoDefinition>) -> Self {
+        Self::with_transport(crate::serial_port_transport(serial_port), motors)
+    }
+
+    /// A bus using caller-provided serial I/O.
+    pub fn with_transport(
+        serial_port: Box<dyn SerialTransport>,
+        motors: BTreeMap<u8, ServoDefinition>,
+    ) -> Self {
         Bus {
             serial_port,
             handlers: [
@@ -893,7 +904,7 @@ mod tests {
         let scs = vec![0xFF, 0xFF, 0x02, 0x04, 0x00, 0x00, 0x10, 0xE9];
         let port = FakePort::new(vec![sts.clone(), scs.clone(), sts, scs]);
         let written = port.written();
-        let mut bus = Bus::new(
+        let mut bus = Bus::with_transport(
             Box::new(port),
             BTreeMap::from([(1, sts3215::DEFINITION), (2, scs0009::DEFINITION)]),
         );
@@ -960,7 +971,8 @@ mod tests {
         let reply = vec![0xFF, 0xFF, 1, 6, 0x20, 0x00, 0x08, 0x64, 0x80, 0xEC];
         let port = FakePort::new(vec![reply]);
         let written = port.written();
-        let mut bus = Bus::new(Box::new(port), BTreeMap::from([(1, sts3215::DEFINITION)]));
+        let mut bus =
+            Bus::with_transport(Box::new(port), BTreeMap::from([(1, sts3215::DEFINITION)]));
         let replies = bus
             .sync_read_block_with_error(&[1], &["present_position", "present_speed"])
             .unwrap();
@@ -989,7 +1001,7 @@ mod tests {
             0x1A,
         ];
         let port = FakePort::new(vec![v1_replies, v2_reply]);
-        let mut bus = Bus::new(
+        let mut bus = Bus::with_transport(
             Box::new(port),
             BTreeMap::from([
                 (1, sts3215::DEFINITION),
@@ -1014,7 +1026,8 @@ mod tests {
     #[test]
     fn named_block_reads_reject_a_short_reply() {
         let port = FakePort::new(vec![vec![0xFF, 0xFF, 1, 2, 0x20, 0xDC]]);
-        let mut bus = Bus::new(Box::new(port), BTreeMap::from([(1, sts3215::DEFINITION)]));
+        let mut bus =
+            Bus::with_transport(Box::new(port), BTreeMap::from([(1, sts3215::DEFINITION)]));
         let error = bus
             .sync_read_block(&[1], &["present_position", "present_speed"])
             .unwrap_err();
@@ -1037,7 +1050,7 @@ mod tests {
         ];
         let port = FakePort::new(vec![v1_replies, v2_replies]);
         let written = port.written();
-        let mut bus = Bus::new(
+        let mut bus = Bus::with_transport(
             Box::new(port),
             BTreeMap::from([
                 (1, sts3215::DEFINITION),
@@ -1078,7 +1091,7 @@ mod tests {
             vec![0xFF, 0xFF, 2, 4, 0, 0x12, 0x34, 0xB3],
         ]);
         let written = port.written();
-        let mut bus = Bus::new(
+        let mut bus = Bus::with_transport(
             Box::new(port),
             BTreeMap::from([(1, sts3215::DEFINITION), (2, scs0009::DEFINITION)]),
         );
@@ -1098,7 +1111,8 @@ mod tests {
     fn raw_reads_validate_ids_before_sending_and_accept_no_ids() {
         let port = FakePort::new(vec![]);
         let written = port.written();
-        let mut bus = Bus::new(Box::new(port), BTreeMap::from([(1, sts3215::DEFINITION)]));
+        let mut bus =
+            Bus::with_transport(Box::new(port), BTreeMap::from([(1, sts3215::DEFINITION)]));
 
         assert!(bus.sync_read_raw_with_error(&[], 56, 2).unwrap().is_empty());
         let failure = bus.sync_read_raw_with_error(&[1, 9], 56, 2).unwrap_err();
@@ -1119,7 +1133,7 @@ mod tests {
         ];
         let port = FakePort::new(vec![sts.clone(), sts, vec![], xl]);
         let written = port.written();
-        let mut bus = Bus::new(
+        let mut bus = Bus::with_transport(
             Box::new(port),
             BTreeMap::from([
                 (1, sts3215::DEFINITION),
@@ -1148,7 +1162,7 @@ mod tests {
         let ok = vec![0xFF, 0xFF, 0x02, 0x02, 0x00, 0xFB];
         let port = FakePort::new(vec![alarm.clone(), alarm, ok.clone(), ok]);
         let written = port.written();
-        let mut bus = Bus::new(
+        let mut bus = Bus::with_transport(
             Box::new(port),
             BTreeMap::from([(1, sts3215::DEFINITION), (2, sts3215::DEFINITION)]),
         );
@@ -1175,7 +1189,7 @@ mod tests {
         ];
         let port = FakePort::new(vec![refused, ok]);
         let written = port.written();
-        let mut bus = Bus::new(
+        let mut bus = Bus::with_transport(
             Box::new(port),
             BTreeMap::from([(1, xl330::DEFINITION), (2, xl330::DEFINITION)]),
         );
@@ -1200,7 +1214,8 @@ mod tests {
         let sts = vec![0xFF, 0xFF, 0x01, 0x02, 0x00, 0xFC];
         let port = FakePort::new(vec![sts.clone(), sts]);
         let written = port.written();
-        let mut bus = Bus::new(Box::new(port), BTreeMap::from([(1, sts3215::DEFINITION)]));
+        let mut bus =
+            Bus::with_transport(Box::new(port), BTreeMap::from([(1, sts3215::DEFINITION)]));
 
         assert!(bus.set_torque(&[1], true, 0).is_empty());
 
@@ -1221,7 +1236,8 @@ mod tests {
             }
             let port = FakePort::new(replies);
             let written = port.written();
-            let mut bus = Bus::new(Box::new(port), BTreeMap::from([(4, sts3215::DEFINITION)]));
+            let mut bus =
+                Bus::with_transport(Box::new(port), BTreeMap::from([(4, sts3215::DEFINITION)]));
 
             // On Feetech the status byte reports alarms, so this still counts as an ack.
             assert_eq!(bus.reset_parameters_keep_id(4).is_ok(), acknowledged);
@@ -1263,7 +1279,7 @@ mod tests {
         ] {
             let port = FakePort::new(replies);
             let written = port.written();
-            let mut bus = Bus::new(Box::new(port), BTreeMap::from([(id, definition)]));
+            let mut bus = Bus::with_transport(Box::new(port), BTreeMap::from([(id, definition)]));
             let error = bus.reset_parameters_keep_id(id).unwrap_err().to_string();
             assert!(error.contains(expected_error), "{error}");
             assert!(written
@@ -1281,7 +1297,7 @@ mod tests {
         let sts = vec![0xFF, 0xFF, 0x01, 0x02, 0x00, 0xFC];
         let port = FakePort::new(vec![sts, vec![]]);
         let written = port.written();
-        let mut bus = Bus::new(
+        let mut bus = Bus::with_transport(
             Box::new(port),
             BTreeMap::from([
                 (1, sts3215::DEFINITION),
@@ -1314,7 +1330,7 @@ mod tests {
         let status = vec![0xFF, 0xFF, 0x01, 0x02, 0x00, 0xFC];
         let port = FakePort::new(vec![status.clone(), status.clone(), status]);
         let written = port.written();
-        let mut bus = Bus::new(Box::new(port), BTreeMap::from([(1, xl330::DEFINITION)]));
+        let mut bus = Bus::with_transport(Box::new(port), BTreeMap::from([(1, xl330::DEFINITION)]));
 
         bus.change_id(sts3215::DEFINITION, 1, 11).unwrap();
 
@@ -1328,7 +1344,7 @@ mod tests {
     fn a_value_that_does_not_fit_leaves_the_whole_bus_unwritten() {
         let port = FakePort::new(vec![]);
         let written = port.written();
-        let mut bus = Bus::new(
+        let mut bus = Bus::with_transport(
             Box::new(port),
             BTreeMap::from([
                 (1, xl330::DEFINITION),
@@ -1354,7 +1370,7 @@ mod tests {
     fn a_bus_sends_one_sync_write_per_protocol_and_layout() {
         let port = FakePort::new(vec![]);
         let written = port.written();
-        let mut bus = Bus::new(
+        let mut bus = Bus::with_transport(
             Box::new(port),
             BTreeMap::from([
                 (1, sts3215::DEFINITION),

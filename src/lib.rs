@@ -21,6 +21,8 @@
 //!
 //! ### With the low-level API
 //! ```no_run
+//! # #[cfg(feature = "serialport")]
+//! # {
 //! use rustypot::{DynamixelProtocolHandler, servo::dynamixel::mx};
 //! use std::time::Duration;
 //!
@@ -35,10 +37,13 @@
 //! let pos: f64 =
 //!     mx::read_present_position(&dph, serial_port.as_mut(), 11).expect("Communication error");
 //! println!("Motor 11 present position: {:?}rads (raw: {:?})", pos, raw_pos);
+//! # }
 //! ```
 //!
 //! ### With the high-level API
 //! ```no_run
+//! # #[cfg(feature = "serialport")]
+//! # {
 //! use rustypot::servo::feetech::sts3215::Sts3215Controller;
 //! use std::time::Duration;
 //!
@@ -55,10 +60,14 @@
 //! println!("Motors present position: {:?}", pos);
 //!
 //! c.sync_write_goal_position(&vec![1, 2], &vec![0.0, 90.0_f64.to_radians()]).unwrap();
+//! # }
 //! ```
 
 pub mod bus;
 pub mod servo;
+mod transport;
+
+pub use transport::SerialTransport;
 
 mod dynamixel_protocol;
 #[cfg(test)]
@@ -91,3 +100,9 @@ fn rustypot(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
 #[cfg(feature = "python")]
 define_stub_info_gatherer!(stub_info);
+
+#[cfg(feature = "serialport")]
+#[doc(hidden)]
+pub fn serial_port_transport(port: Box<dyn serialport::SerialPort>) -> Box<dyn SerialTransport> {
+    Box::new(transport::SerialPortTransport(port))
+}
