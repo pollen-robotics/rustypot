@@ -35,6 +35,8 @@ impl DynamixelProtocolHandler {
     ///
     /// # Examples
     /// ```no_run
+    /// # #[cfg(feature = "serialport")]
+    /// # {
     /// use rustypot::{DynamixelProtocolHandler, servo::dynamixel::mx};
     /// use std::time::Duration;
     ///
@@ -48,6 +50,7 @@ impl DynamixelProtocolHandler {
     /// let pos =
     ///     mx::read_present_position(&dph, serial_port.as_mut(), 11).expect("Communication error");
     /// println!("Motor MX ID: 11 present position: {:?}", pos);
+    /// # }
     /// ```
     pub fn v1() -> Self {
         DynamixelProtocolHandler {
@@ -61,6 +64,8 @@ impl DynamixelProtocolHandler {
     ///
     /// # Examples
     /// ```no_run
+    /// # #[cfg(feature = "serialport")]
+    /// # {
     /// use rustypot::{DynamixelProtocolHandler, servo::dynamixel::xl320};
     /// use std::time::Duration;
     ///
@@ -74,6 +79,7 @@ impl DynamixelProtocolHandler {
     /// let pos =
     ///     xl320::read_present_position(&dph, serial_port.as_mut(), 11).expect("Communication error");
     /// println!("Motor XL-320 ID: 11 present position: {:?}", pos);
+    /// # }
     /// ```
     pub fn v2() -> Self {
         DynamixelProtocolHandler {
