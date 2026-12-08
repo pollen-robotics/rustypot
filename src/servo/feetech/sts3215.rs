@@ -2,6 +2,7 @@ use std::f64::consts::PI;
 
 use crate::generate_servo;
 use crate::servo::conversion::Conversion;
+#[cfg(feature = "serialport")]
 use crate::servo::dynamixel::mx::AnglePosition;
 
 generate_servo!(

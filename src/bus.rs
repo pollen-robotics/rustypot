@@ -41,7 +41,10 @@ impl Bus {
     /// both protocols can share the port.
     #[cfg(feature = "serialport")]
     pub fn new(serial_port: Box<dyn SerialPort>, motors: BTreeMap<u8, ServoDefinition>) -> Self {
-        Self::with_transport(crate::serial_port_transport(serial_port), motors)
+        Self::with_transport(
+            Box::new(crate::transport::SerialPortTransport(serial_port)),
+            motors,
+        )
     }
 
     /// A bus using caller-provided serial I/O.
@@ -72,21 +75,21 @@ impl Bus {
     pub fn read_register(&mut self, id: u8, name: &str) -> Result<i64> {
         let definition = self.definition(id)?;
         let dph = &self.handlers[definition.protocol as usize - 1];
-        definition.read_register(dph, self.serial_port.as_mut(), id, name)
+        definition.read_register_on_transport(dph, self.serial_port.as_mut(), id, name)
     }
 
     /// Same as [`read_register`](Self::read_register), plus the status packet's error field.
     pub fn read_register_with_error(&mut self, id: u8, name: &str) -> Result<(i64, StatusError)> {
         let definition = self.definition(id)?;
         let dph = &self.handlers[definition.protocol as usize - 1];
-        definition.read_register_with_error(dph, self.serial_port.as_mut(), id, name)
+        definition.read_register_with_error_on_transport(dph, self.serial_port.as_mut(), id, name)
     }
 
     /// Write `value` to register `name` of motor `id`, through its definition.
     pub fn write_register(&mut self, id: u8, name: &str, value: i64) -> Result<()> {
         let definition = self.definition(id)?;
         let dph = &self.handlers[definition.protocol as usize - 1];
-        definition.write_register(dph, self.serial_port.as_mut(), id, name, value)
+        definition.write_register_on_transport(dph, self.serial_port.as_mut(), id, name, value)
     }
 
     /// Same as [`write_register`](Self::write_register), plus the status packet's error field.
@@ -98,7 +101,13 @@ impl Bus {
     ) -> Result<StatusError> {
         let definition = self.definition(id)?;
         let dph = &self.handlers[definition.protocol as usize - 1];
-        definition.write_register_with_error(dph, self.serial_port.as_mut(), id, name, value)
+        definition.write_register_with_error_on_transport(
+            dph,
+            self.serial_port.as_mut(),
+            id,
+            name,
+            value,
+        )
     }
 
     /// `ids` split into what one instruction can reach: same protocol, and register
@@ -132,8 +141,12 @@ impl Bus {
         for (protocol, members) in self.groups(ids, name)? {
             let motors: Vec<_> = members.iter().map(|&(_, motor)| motor).collect();
             let dph = &self.handlers[protocol as usize - 1];
-            let read =
-                definition::sync_read_register(dph, self.serial_port.as_mut(), &motors, name)?;
+            let read = definition::sync_read_register_on_transport(
+                dph,
+                self.serial_port.as_mut(),
+                &motors,
+                name,
+            )?;
             for (&(position, _), value) in members.iter().zip(read) {
                 values[position] = value;
             }
@@ -152,7 +165,7 @@ impl Bus {
         for (protocol, members) in self.groups(ids, name)? {
             let motors: Vec<_> = members.iter().map(|&(_, motor)| motor).collect();
             let dph = &self.handlers[protocol as usize - 1];
-            let read = definition::sync_read_register_with_error(
+            let read = definition::sync_read_register_with_error_on_transport(
                 dph,
                 self.serial_port.as_mut(),
                 &motors,
@@ -282,12 +295,22 @@ impl Bus {
                 .all(|(_, (_, definition))| definition.info.supports_sync_read)
             {
                 let motor_ids: Vec<_> = members.iter().map(|(_, (id, _))| *id).collect();
-                handler.sync_read_with_error(self.serial_port.as_mut(), &motor_ids, addr, length)?
+                handler.sync_read_with_error_on_transport(
+                    self.serial_port.as_mut(),
+                    &motor_ids,
+                    addr,
+                    length,
+                )?
             } else {
                 members
                     .iter()
                     .map(|(_, (id, _))| {
-                        handler.read_with_error(self.serial_port.as_mut(), *id, addr, length)
+                        handler.read_with_error_on_transport(
+                            self.serial_port.as_mut(),
+                            *id,
+                            addr,
+                            length,
+                        )
                     })
                     .collect::<Result<Vec<_>>>()?
             };
@@ -334,7 +357,7 @@ impl Bus {
     /// over `definition`'s protocol. See [`ServoDefinition::scan`].
     pub fn scan(&mut self, definition: ServoDefinition, ids: &[u8]) -> Result<BTreeMap<u8, u16>> {
         let dph = &self.handlers[definition.protocol as usize - 1];
-        definition.scan(dph, self.serial_port.as_mut(), ids)
+        definition.scan_on_transport(dph, self.serial_port.as_mut(), ids)
     }
 
     /// [`scan`](Self::scan) every id `definition`'s protocol allows.
@@ -352,7 +375,7 @@ impl Bus {
         ids: &[u8],
     ) -> Result<BTreeMap<u8, u16>> {
         let dph = &self.handlers[definition.protocol as usize - 1];
-        definition.broadcast_scan(dph, self.serial_port.as_mut(), ids)
+        definition.broadcast_scan_on_transport(dph, self.serial_port.as_mut(), ids)
     }
 
     /// [`broadcast_scan`](Self::broadcast_scan) every id `definition`'s protocol allows.
@@ -414,7 +437,7 @@ impl Bus {
             let result = retrying(retries, || {
                 let definition = self.definition(id)?;
                 let dph = &self.handlers[definition.protocol as usize - 1];
-                definition.reset_turn_count(dph, self.serial_port.as_mut(), id)
+                definition.reset_turn_count_on_transport(dph, self.serial_port.as_mut(), id)
             });
             if let Err(e) = result {
                 failed.insert(id, e);
@@ -430,7 +453,7 @@ impl Bus {
     pub fn reset_parameters_keep_id(&mut self, id: u8) -> Result<()> {
         let definition = self.definition(id)?;
         let handler = &self.handlers[definition.protocol as usize - 1];
-        definition.reset_parameters_keep_id(handler, self.serial_port.as_mut(), id)
+        definition.reset_parameters_keep_id_on_transport(handler, self.serial_port.as_mut(), id)
     }
 
     /// Give motor `id` the id `new_id`, through `definition`. See
@@ -438,7 +461,7 @@ impl Bus {
     /// bus does not have: a new motor answers at its factory id.
     pub fn change_id(&mut self, definition: ServoDefinition, id: u8, new_id: u8) -> Result<()> {
         let dph = &self.handlers[definition.protocol as usize - 1];
-        definition.change_id(dph, self.serial_port.as_mut(), id, new_id)
+        definition.change_id_on_transport(dph, self.serial_port.as_mut(), id, new_id)
     }
 
     /// Set motor `id` to talk at `baudrate`, through `definition`. See
@@ -451,7 +474,7 @@ impl Bus {
         baudrate: u32,
     ) -> Result<()> {
         let dph = &self.handlers[definition.protocol as usize - 1];
-        definition.change_baudrate(dph, self.serial_port.as_mut(), id, baudrate)
+        definition.change_baudrate_on_transport(dph, self.serial_port.as_mut(), id, baudrate)
     }
 
     /// Switch the open serial port to `baudrate`.

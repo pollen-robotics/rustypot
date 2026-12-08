@@ -17,41 +17,51 @@ macro_rules! generate_servo {
      $(reg: ($reg_name:ident, $reg_access:ident, $reg_addr:expr, $reg_type:ty, $conv:ident),)+
     ) => {
         paste::paste! {
-            pub struct [<$servo_name:camel Controller>] {
-                dph: Option<$crate::DynamixelProtocolHandler>,
-                serial_port: Option<Box<dyn $crate::SerialTransport>>,
-            }
+            $crate::native_serial_items! {
+                {
+                    pub struct [<$servo_name:camel Controller>] {
+                        dph: Option<$crate::DynamixelProtocolHandler>,
+                        serial_port: Option<Box<dyn serialport::SerialPort>>,
+                    }
 
-            impl Default for [<$servo_name:camel Controller>] {
-                fn default() -> Self {
-                    Self::new()
-                }
-            }
+                    impl Default for [<$servo_name:camel Controller>] {
+                        fn default() -> Self {
+                            Self::new()
+                        }
+                    }
 
-            impl [<$servo_name:camel Controller>] {
-                pub fn new() -> Self {
-                    Self {dph: None, serial_port: None}
-                }
-                $crate::generate_native_serial_constructor!();
+                    impl [<$servo_name:camel Controller>] {
+                        pub fn new() -> Self {
+                            Self {dph: None, serial_port: None}
+                        }
+                        pub fn with_serial_port(self,
+                                                serial_port: Box<dyn serialport::SerialPort>,
+                        ) -> Self {
+                            Self {
+                                serial_port: Some(serial_port),
+                                ..self
+                            }
+                        }
 
-                /// Set the transport used for servo transactions.
-                pub fn with_transport(self, transport: Box<dyn $crate::SerialTransport>) -> Self {
-                    Self { serial_port: Some(transport), ..self }
-                }
+                        /// Switch the open serial port to `baudrate`.
+                        ///
+                        /// Motors set to another rate stop answering until they are switched
+                        /// too; this is how a bus is probed at each rate a motor might be at.
+                        pub fn set_baudrate(&mut self, baudrate: u32) -> $crate::Result<()> {
+                            Ok(self.serial_port.as_mut().unwrap().set_baud_rate(baudrate)?)
+                        }
 
-                /// Switch the open serial port to `baudrate`.
-                ///
-                /// Motors set to another rate stop answering until they are switched
-                /// too; this is how a bus is probed at each rate a motor might be at.
-                pub fn set_baudrate(&mut self, baudrate: u32) -> $crate::Result<()> {
-                    self.serial_port.as_mut().unwrap().set_baud_rate(baudrate)
-                }
-
-                /// Give the open serial port a new read timeout.
-                ///
-                /// This bounds every transaction with a motor that does not answer.
-                pub fn set_timeout(&mut self, timeout: std::time::Duration) -> $crate::Result<()> {
-                    self.serial_port.as_mut().unwrap().set_timeout(timeout)
+                        /// Give the open serial port a new read timeout.
+                        ///
+                        /// This bounds every transaction with a motor that does not answer.
+                        pub fn set_timeout(&mut self, timeout: std::time::Duration) -> $crate::Result<()> {
+                            Ok(self.serial_port.as_mut().unwrap().set_timeout(timeout)?)
+                        }
+                    }
+                } else {
+                    pub struct [<$servo_name:camel Controller>] {
+                        _private: (),
+                    }
                 }
             }
 
@@ -285,15 +295,17 @@ macro_rules! generate_servo {
             };
         }
 
-        $crate::generate_protocol_constructor!($servo_name, $protocol);
-        $crate::generate_special_instructions!($servo_name);
-        $crate::generate_addr_read_write!($servo_name);
-        $crate::generate_register_access!($servo_name);
-        $crate::generate_scan!($servo_name);
+        $crate::native_serial_items! {
+            $crate::generate_protocol_constructor!($servo_name, $protocol);
+            $crate::generate_special_instructions!($servo_name);
+            $crate::generate_addr_read_write!($servo_name);
+            $crate::generate_register_access!($servo_name);
+            $crate::generate_scan!($servo_name);
 
-        $(
-            $crate::generate_reg_access!($servo_name, $reg_name, $reg_access, $reg_addr, $reg_type, $conv);
-        )*
+            $(
+                $crate::generate_reg_access!($servo_name, $reg_name, $reg_access, $reg_addr, $reg_type, $conv);
+            )*
+        }
     };
 }
 
@@ -801,7 +813,7 @@ macro_rules! generate_register_access {
         paste::paste! {
             impl [<$servo_name:camel Controller>] {
                 /// The protocol handler and the port, for [`DEFINITION`]'s functions.
-                fn wire(&mut self) -> (&$crate::DynamixelProtocolHandler, &mut dyn $crate::SerialTransport) {
+                fn wire(&mut self) -> (&$crate::DynamixelProtocolHandler, &mut dyn serialport::SerialPort) {
                     (self.dph.as_ref().unwrap(), self.serial_port.as_mut().unwrap().as_mut())
                 }
 
@@ -1259,7 +1271,7 @@ macro_rules! generate_reg_read {
             #[doc = concat!("Read register *", stringify!($reg_name), "* (addr: ", stringify!($reg_addr), ", type: ", stringify!($reg_type), ")")]
             pub fn [<read_ $reg_name>](
                 io: &$crate::DynamixelProtocolHandler,
-                serial_port: &mut (impl $crate::SerialTransport + ?Sized),
+                serial_port: &mut dyn serialport::SerialPort,
                 id: u8,
             ) -> $crate::Result<$reg_type> {
                 let val = io.read(serial_port, id, $reg_addr, size_of::<$reg_type>().try_into().unwrap())?;
@@ -1271,7 +1283,7 @@ macro_rules! generate_reg_read {
             #[doc = concat!("Sync read register *", stringify!($reg_name), "* (addr: ", stringify!($reg_addr), ", type: ", stringify!($reg_type), ")")]
             pub fn [<sync_read_ $reg_name>](
                 io: &$crate::DynamixelProtocolHandler,
-                serial_port: &mut (impl $crate::SerialTransport + ?Sized),
+                serial_port: &mut dyn serialport::SerialPort,
                 ids: &[u8],
             ) -> $crate::Result<Vec<$reg_type>> {
                 let val: Vec<Vec<u8>> = io.sync_read(serial_port, ids, $reg_addr, size_of::<$reg_type>().try_into().unwrap())?;
@@ -1377,7 +1389,7 @@ macro_rules! generate_reg_read {
             #[doc = concat!("Read raw register *", stringify!($reg_name), "* (addr: ", stringify!($reg_addr), ", type: ", stringify!($reg_type), ")")]
             pub fn [<read_raw_ $reg_name>](
                 io: &$crate::DynamixelProtocolHandler,
-                serial_port: &mut (impl $crate::SerialTransport + ?Sized),
+                serial_port: &mut dyn serialport::SerialPort,
                 id: u8,
             ) -> $crate::Result<$reg_type> {
                 let val = io.read(serial_port, id, $reg_addr, size_of::<$reg_type>().try_into().unwrap())?;
@@ -1389,7 +1401,7 @@ macro_rules! generate_reg_read {
             #[doc = concat!("Read register *", stringify!($reg_name), "* (addr: ", stringify!($reg_addr), ", converted by ", stringify!($conv), ")")]
             pub fn [<read_ $reg_name>](
                 io: &$crate::DynamixelProtocolHandler,
-                serial_port: &mut (impl $crate::SerialTransport + ?Sized),
+                serial_port: &mut dyn serialport::SerialPort,
                 id: u8,
             ) -> $crate::Result<<$conv as Conversion>::UsiType> {
                 let val = [<read_raw_ $reg_name>](io, serial_port, id)?;
@@ -1400,7 +1412,7 @@ macro_rules! generate_reg_read {
             #[doc = concat!("Sync read raw register *", stringify!($reg_name), "* (addr: ", stringify!($reg_addr), ", type: ", stringify!($reg_type), ")")]
             pub fn [<sync_read_raw_ $reg_name>](
                 io: &$crate::DynamixelProtocolHandler,
-                serial_port: &mut (impl $crate::SerialTransport + ?Sized),
+                serial_port: &mut dyn serialport::SerialPort,
                 ids: &[u8],
             ) -> $crate::Result<Vec<$reg_type>> {
                 let val: Vec<Vec<u8>> = io.sync_read(serial_port, ids, $reg_addr, size_of::<$reg_type>().try_into().unwrap())?;
@@ -1415,7 +1427,7 @@ macro_rules! generate_reg_read {
             #[doc = concat!("Sync read register *", stringify!($reg_name), "* (addr: ", stringify!($reg_addr), ", converted by ", stringify!($conv), ")")]
             pub fn [<sync_read_ $reg_name>](
                 io: &$crate::DynamixelProtocolHandler,
-                serial_port: &mut (impl $crate::SerialTransport + ?Sized),
+                serial_port: &mut dyn serialport::SerialPort,
                 ids: &[u8],
             ) -> $crate::Result<Vec<<$conv as Conversion>::UsiType>> {
                 let val = [<sync_read_raw_ $reg_name>](io, serial_port, ids)?;
@@ -1584,7 +1596,7 @@ macro_rules! generate_reg_write {
             #[doc = concat!("Write register *", stringify!($reg_name), "* (addr: ", stringify!($reg_addr), ", type: ", stringify!($reg_type), ")")]
             pub fn [<write_ $reg_name>](
                 io: &$crate::DynamixelProtocolHandler,
-                serial_port: &mut (impl $crate::SerialTransport + ?Sized),
+                serial_port: &mut dyn serialport::SerialPort,
                 id: u8,
                 val: $reg_type,
             ) -> $crate::Result<()> {
@@ -1594,7 +1606,7 @@ macro_rules! generate_reg_write {
             #[doc = concat!("Sync write register *", stringify!($reg_name), "* (addr: ", stringify!($reg_addr), ", type: ", stringify!($reg_type), ")")]
             pub fn [<sync_write_ $reg_name>](
                 io: &$crate::DynamixelProtocolHandler,
-                serial_port: &mut (impl $crate::SerialTransport + ?Sized),
+                serial_port: &mut dyn serialport::SerialPort,
                 ids: &[u8],
                 values: &[$reg_type],
             ) -> $crate::Result<()> {
@@ -1693,7 +1705,7 @@ macro_rules! generate_reg_write {
             #[doc = concat!("Write raw register *", stringify!($reg_name), "* (addr: ", stringify!($reg_addr), ", type: ", stringify!($reg_type), ")")]
             pub fn [<write_raw_ $reg_name>](
                 io: &$crate::DynamixelProtocolHandler,
-                serial_port: &mut (impl $crate::SerialTransport + ?Sized),
+                serial_port: &mut dyn serialport::SerialPort,
                 id: u8,
                 val: $reg_type,
             ) -> $crate::Result<()> {
@@ -1703,7 +1715,7 @@ macro_rules! generate_reg_write {
             #[doc = concat!("Write register *", stringify!($reg_name), "* (addr: ", stringify!($reg_addr), ", converted by ", stringify!($conv), ")")]
             pub fn [<write_ $reg_name>](
                 io: &$crate::DynamixelProtocolHandler,
-                serial_port: &mut (impl $crate::SerialTransport + ?Sized),
+                serial_port: &mut dyn serialport::SerialPort,
                 id: u8,
                 val: <$conv as Conversion>::UsiType,
             ) -> $crate::Result<()> {
@@ -1714,7 +1726,7 @@ macro_rules! generate_reg_write {
             #[doc = concat!("Sync write raw register *", stringify!($reg_name), "* (addr: ", stringify!($reg_addr), ", type: ", stringify!($reg_type), ")")]
             pub fn [<sync_write_raw_ $reg_name>](
                 io: &$crate::DynamixelProtocolHandler,
-                serial_port: &mut (impl $crate::SerialTransport + ?Sized),
+                serial_port: &mut dyn serialport::SerialPort,
                 ids: &[u8],
                 values: &[$reg_type],
             ) -> $crate::Result<()> {
@@ -1732,7 +1744,7 @@ macro_rules! generate_reg_write {
             #[doc = concat!("Sync write register *", stringify!($reg_name), "* (addr: ", stringify!($reg_addr), ", converted by ", stringify!($conv), ")")]
             pub fn [<sync_write_ $reg_name>](
                 io: &$crate::DynamixelProtocolHandler,
-                serial_port: &mut (impl $crate::SerialTransport + ?Sized),
+                serial_port: &mut dyn serialport::SerialPort,
                 ids: &[u8],
                 values: &[<$conv as Conversion>::UsiType],
             ) -> $crate::Result<()> {
@@ -1894,47 +1906,49 @@ macro_rules! generate_reg_write {
 #[macro_export]
 macro_rules! generate_reg_write_fb {
     ($name:ident, $addr:expr, $reg_type:ty, $fb_type: ty) => {
-        paste::paste! {
-            #[doc = concat!("Write register with fb *", stringify!($name), "* (addr: ", stringify!($addr), ", type: ", stringify!($reg_type), ")")]
-            pub fn [<write_ $name _fb>](
-                dph: &$crate::DynamixelProtocolHandler,
-                serial_port: &mut (impl $crate::SerialTransport + ?Sized),
-                id: u8,
-                val: $reg_type,
-            ) -> $crate::Result<$fb_type> {
-                // Nothing in the instruction says how long the feedback is, so the
-                // protocol cannot check it: `N` is the array `from_le_bytes` takes.
-                fn sized<const N: usize>(fb: Vec<u8>) -> $crate::Result<[u8; N]> {
-                    let got = fb.len();
-                    fb.try_into().map_err(|_| {
-                        std::io::Error::new(
-                            std::io::ErrorKind::InvalidData,
-                            format!("expected {N} bytes of feedback, got {got}"),
-                        )
-                        .into()
-                    })
+        $crate::native_serial_items! {
+            paste::paste! {
+                #[doc = concat!("Write register with fb *", stringify!($name), "* (addr: ", stringify!($addr), ", type: ", stringify!($reg_type), ")")]
+                pub fn [<write_ $name _fb>](
+                    dph: &$crate::DynamixelProtocolHandler,
+                    serial_port: &mut dyn serialport::SerialPort,
+                    id: u8,
+                    val: $reg_type,
+                ) -> $crate::Result<$fb_type> {
+                    // Nothing in the instruction says how long the feedback is, so the
+                    // protocol cannot check it: `N` is the array `from_le_bytes` takes.
+                    fn sized<const N: usize>(fb: Vec<u8>) -> $crate::Result<[u8; N]> {
+                        let got = fb.len();
+                        fb.try_into().map_err(|_| {
+                            std::io::Error::new(
+                                std::io::ErrorKind::InvalidData,
+                                format!("expected {N} bytes of feedback, got {got}"),
+                            )
+                            .into()
+                        })
+                    }
+
+                    let fb = dph.write_fb(serial_port, id, $addr, &val.to_le_bytes())?;
+                    Ok($fb_type::from_le_bytes(sized(fb)?))
                 }
 
-                let fb = dph.write_fb(serial_port, id, $addr, &val.to_le_bytes())?;
-                Ok($fb_type::from_le_bytes(sized(fb)?))
-            }
-
-            #[doc = concat!("Sync write register *", stringify!($name), "* (addr: ", stringify!($addr), ", type: ", stringify!($reg_type), ")")]
-            pub fn [<sync_write_ $name _fb>](
-                dph: &$crate::DynamixelProtocolHandler,
-                serial_port: &mut (impl $crate::SerialTransport + ?Sized),
-                ids: &[u8],
-                values: &[$reg_type],
-            ) -> $crate::Result<()> {
-                dph.sync_write(
-                    serial_port,
-                    ids,
-                    $addr,
-                    &values
-                        .iter()
-                        .map(|v| v.to_le_bytes().to_vec())
-                        .collect::<Vec<Vec<u8>>>(),
-                )
+                #[doc = concat!("Sync write register *", stringify!($name), "* (addr: ", stringify!($addr), ", type: ", stringify!($reg_type), ")")]
+                pub fn [<sync_write_ $name _fb>](
+                    dph: &$crate::DynamixelProtocolHandler,
+                    serial_port: &mut dyn serialport::SerialPort,
+                    ids: &[u8],
+                    values: &[$reg_type],
+                ) -> $crate::Result<()> {
+                    dph.sync_write(
+                        serial_port,
+                        ids,
+                        $addr,
+                        &values
+                            .iter()
+                            .map(|v| v.to_le_bytes().to_vec())
+                            .collect::<Vec<Vec<u8>>>(),
+                    )
+                }
             }
         }
     };
@@ -2051,20 +2065,19 @@ macro_rules! register_servo {
     };
 }
 
-#[cfg(feature = "serialport")]
+// Resolve the feature in rustypot, including when a downstream servo macro is expanded.
 #[doc(hidden)]
 #[macro_export]
-macro_rules! generate_native_serial_constructor {
-    () => {
-        pub fn with_serial_port(self, serial_port: Box<dyn serialport::SerialPort>) -> Self {
-            self.with_transport($crate::serial_port_transport(serial_port))
-        }
-    };
+#[cfg(feature = "serialport")]
+macro_rules! native_serial_items {
+    ({$($native:item)*} else {$($portable:item)*}) => { $($native)* };
+    ($($native:item)*) => { $($native)* };
 }
 
-#[cfg(not(feature = "serialport"))]
 #[doc(hidden)]
 #[macro_export]
-macro_rules! generate_native_serial_constructor {
-    () => {};
+#[cfg(not(feature = "serialport"))]
+macro_rules! native_serial_items {
+    ({$($native:item)*} else {$($portable:item)*}) => { $($portable)* };
+    ($($native:item)*) => {};
 }

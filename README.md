@@ -24,15 +24,15 @@ To add new servo, please refer to the [Servo documentation](./src/servo/README.m
 
 ## Custom serial transports
 
-Use `Bus::with_transport` or a servo controller's `with_transport` with an
-implementation of `rustypot::SerialTransport`. Both use the same packet handling
-and register definitions as `Bus::new` and `with_serial_port`. The transport
-supplies byte I/O and serial settings, and handles line direction when the
-bus is half duplex.
+Use `Bus::with_transport` with an implementation of `rustypot::SerialTransport`.
+It uses the same packet handling and register definitions as `Bus::new`.
+The transport supplies byte I/O and serial settings, and handles line
+direction when the bus is half duplex.
 
-The `serialport` feature is enabled by default. Disable default features
-when the application supplies its own transport and does not need to open
-native serial ports. Python bindings enable the default serial adapter.
+The `serialport` feature is enabled by default. It provides the native
+serial constructors and the low-level and typed controller APIs. Disable
+default features when using `Bus` with a custom transport. Python bindings
+enable the native serial adapter.
 
 ## Wizard
 

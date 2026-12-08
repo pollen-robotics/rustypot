@@ -69,6 +69,7 @@ impl io::Write for FakePort {
     }
 }
 
+#[cfg(not(feature = "serialport"))]
 impl crate::SerialTransport for FakePort {
     fn bytes_to_read(&self) -> crate::Result<u32> {
         Ok(0)
@@ -86,5 +87,87 @@ impl crate::SerialTransport for FakePort {
     fn set_baud_rate(&mut self, baud_rate: u32) -> crate::Result<()> {
         self.settings.lock().unwrap().baud_rate = baud_rate;
         Ok(())
+    }
+}
+
+#[cfg(feature = "serialport")]
+impl serialport::SerialPort for FakePort {
+    fn bytes_to_read(&self) -> serialport::Result<u32> {
+        Ok(0)
+    }
+    fn timeout(&self) -> Duration {
+        *self.settings.lock().unwrap().timeouts.last().unwrap()
+    }
+    fn set_timeout(&mut self, timeout: Duration) -> serialport::Result<()> {
+        self.settings.lock().unwrap().timeouts.push(timeout);
+        Ok(())
+    }
+    fn baud_rate(&self) -> serialport::Result<u32> {
+        Ok(self.settings.lock().unwrap().baud_rate)
+    }
+    fn set_baud_rate(&mut self, baud_rate: u32) -> serialport::Result<()> {
+        self.settings.lock().unwrap().baud_rate = baud_rate;
+        Ok(())
+    }
+
+    fn name(&self) -> Option<String> {
+        None
+    }
+    fn data_bits(&self) -> serialport::Result<serialport::DataBits> {
+        unimplemented!()
+    }
+    fn flow_control(&self) -> serialport::Result<serialport::FlowControl> {
+        unimplemented!()
+    }
+    fn parity(&self) -> serialport::Result<serialport::Parity> {
+        unimplemented!()
+    }
+    fn stop_bits(&self) -> serialport::Result<serialport::StopBits> {
+        unimplemented!()
+    }
+    fn set_data_bits(&mut self, _: serialport::DataBits) -> serialport::Result<()> {
+        unimplemented!()
+    }
+    fn set_flow_control(&mut self, _: serialport::FlowControl) -> serialport::Result<()> {
+        unimplemented!()
+    }
+    fn set_parity(&mut self, _: serialport::Parity) -> serialport::Result<()> {
+        unimplemented!()
+    }
+    fn set_stop_bits(&mut self, _: serialport::StopBits) -> serialport::Result<()> {
+        unimplemented!()
+    }
+    fn write_request_to_send(&mut self, _: bool) -> serialport::Result<()> {
+        unimplemented!()
+    }
+    fn write_data_terminal_ready(&mut self, _: bool) -> serialport::Result<()> {
+        unimplemented!()
+    }
+    fn read_clear_to_send(&mut self) -> serialport::Result<bool> {
+        unimplemented!()
+    }
+    fn read_data_set_ready(&mut self) -> serialport::Result<bool> {
+        unimplemented!()
+    }
+    fn read_ring_indicator(&mut self) -> serialport::Result<bool> {
+        unimplemented!()
+    }
+    fn read_carrier_detect(&mut self) -> serialport::Result<bool> {
+        unimplemented!()
+    }
+    fn bytes_to_write(&self) -> serialport::Result<u32> {
+        unimplemented!()
+    }
+    fn clear(&self, _: serialport::ClearBuffer) -> serialport::Result<()> {
+        unimplemented!()
+    }
+    fn try_clone(&self) -> serialport::Result<Box<dyn serialport::SerialPort>> {
+        unimplemented!()
+    }
+    fn set_break(&self) -> serialport::Result<()> {
+        unimplemented!()
+    }
+    fn clear_break(&self) -> serialport::Result<()> {
+        unimplemented!()
     }
 }

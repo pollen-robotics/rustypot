@@ -27,6 +27,7 @@ impl Packet for PacketV1 {
         })
     }
 
+    #[cfg(any(feature = "serialport", test))]
     fn reboot_packet(id: u8) -> Box<dyn InstructionPacket<Self>> {
         Box::new(InstructionPacketV1 {
             id,
@@ -264,6 +265,7 @@ pub(crate) enum InstructionKindV1 {
     Read,
     Write,
     FactoryReset,
+    #[cfg(any(feature = "serialport", test))]
     Reboot,
     /// Feetech RESET: zero the turn count the servo keeps past its encoder's zero. A
     /// Feetech extension of protocol v1; Dynamixel v1 servos (AX, MX) have no 0x0A.
@@ -279,6 +281,7 @@ impl InstructionKindV1 {
             InstructionKindV1::Read => 0x02,
             InstructionKindV1::Write => 0x03,
             InstructionKindV1::FactoryReset => 0x06,
+            #[cfg(any(feature = "serialport", test))]
             InstructionKindV1::Reboot => 0x08,
             InstructionKindV1::ResetTurnCount => 0x0A,
             InstructionKindV1::SyncRead => 0x82,

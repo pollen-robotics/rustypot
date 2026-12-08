@@ -33,8 +33,6 @@ impl DynamixelProtocolHandler {
     ///
     /// # Examples
     /// ```no_run
-    /// # #[cfg(feature = "serialport")]
-    /// # {
     /// use rustypot::{DynamixelProtocolHandler, servo::dynamixel::mx};
     /// use std::time::Duration;
     ///
@@ -48,7 +46,6 @@ impl DynamixelProtocolHandler {
     /// let pos =
     ///     mx::read_present_position(&dph, serial_port.as_mut(), 11).expect("Communication error");
     /// println!("Motor MX ID: 11 present position: {:?}", pos);
-    /// # }
     /// ```
     pub fn v1() -> Self {
         DynamixelProtocolHandler {
@@ -62,8 +59,6 @@ impl DynamixelProtocolHandler {
     ///
     /// # Examples
     /// ```no_run
-    /// # #[cfg(feature = "serialport")]
-    /// # {
     /// use rustypot::{DynamixelProtocolHandler, servo::dynamixel::xl320};
     /// use std::time::Duration;
     ///
@@ -77,7 +72,6 @@ impl DynamixelProtocolHandler {
     /// let pos =
     ///     xl320::read_present_position(&dph, serial_port.as_mut(), 11).expect("Communication error");
     /// println!("Motor XL-320 ID: 11 present position: {:?}", pos);
-    /// # }
     /// ```
     pub fn v2() -> Self {
         DynamixelProtocolHandler {
@@ -159,8 +153,6 @@ impl DynamixelProtocolHandler {
     ///
     /// # Examples
     /// ```no_run
-    /// # #[cfg(feature = "serialport")]
-    /// # {
     /// use rustypot::DynamixelProtocolHandler;
     /// use std::time::Duration;
     ///
@@ -178,9 +170,9 @@ impl DynamixelProtocolHandler {
     ///     true => println!("Motor 42 found!"),
     ///     false => println!("Motor 42 did not respond"),
     /// }
-    /// # }
     /// ```
-    pub fn ping(&self, serial_port: &mut (impl SerialTransport + ?Sized), id: u8) -> Result<bool> {
+    #[cfg(feature = "serialport")]
+    pub fn ping(&self, serial_port: &mut dyn serialport::SerialPort, id: u8) -> Result<bool> {
         match &self.protocol {
             ProtocolKind::V1(p) => p.ping(serial_port, id),
             ProtocolKind::V2(p, _) => p.ping(serial_port, id),
@@ -196,7 +188,12 @@ impl DynamixelProtocolHandler {
     ///
     /// Only some firmwares answer: protocol v2 Dynamixel and Feetech STS do, protocol v1
     /// Dynamixel and Feetech SCS stay silent, which reads as no motor at all.
-    pub fn broadcast_ping(
+    #[cfg(feature = "serialport")]
+    pub fn broadcast_ping(&self, serial_port: &mut dyn serialport::SerialPort) -> Result<Vec<u8>> {
+        self.broadcast_ping_on_transport(serial_port)
+    }
+
+    pub(crate) fn broadcast_ping_on_transport(
         &self,
         serial_port: &mut (impl SerialTransport + ?Sized),
     ) -> Result<Vec<u8>> {
@@ -231,11 +228,8 @@ impl DynamixelProtocolHandler {
     ///
     /// Reboot the motor with specified `id`.
     /// Returns an [CommunicationErrorKind] if the communication fails.
-    pub fn reboot(
-        &self,
-        serial_port: &mut (impl SerialTransport + ?Sized),
-        id: u8,
-    ) -> Result<bool> {
+    #[cfg(feature = "serialport")]
+    pub fn reboot(&self, serial_port: &mut dyn serialport::SerialPort, id: u8) -> Result<bool> {
         match &self.protocol {
             ProtocolKind::V1(p) => p.reboot(serial_port, id),
             ProtocolKind::V2(p, _) => p.reboot(serial_port, id),
@@ -246,9 +240,10 @@ impl DynamixelProtocolHandler {
     ///
     /// Reset the Control Table of DYNAMIXEL to the factory default values.
     /// Please note that conserving ID and/or Baudrate is only supported on protocol v2.
+    #[cfg(feature = "serialport")]
     pub fn factory_reset(
         &self,
-        serial_port: &mut (impl SerialTransport + ?Sized),
+        serial_port: &mut dyn serialport::SerialPort,
         id: u8,
         conserve_id_only: bool,
         conserve_id_and_baudrate: bool,
@@ -309,7 +304,16 @@ impl DynamixelProtocolHandler {
     /// with Result Fail. On protocol v2 the status packet is waited for up to
     /// [`CLEAR_TIMEOUT`], as the clear can take a while; the port's timeout is put back
     /// afterwards.
+    #[cfg(feature = "serialport")]
     pub fn reset_turn_count(
+        &self,
+        serial_port: &mut dyn serialport::SerialPort,
+        id: u8,
+    ) -> Result<StatusError> {
+        self.reset_turn_count_on_transport(serial_port, id)
+    }
+
+    pub(crate) fn reset_turn_count_on_transport(
         &self,
         serial_port: &mut (impl SerialTransport + ?Sized),
         id: u8,
@@ -345,8 +349,6 @@ impl DynamixelProtocolHandler {
     ///
     /// # Examples
     /// ```no_run
-    /// # #[cfg(feature = "serialport")]
-    /// # {
     /// use rustypot::DynamixelProtocolHandler;
     /// use std::time::Duration;
     ///
@@ -362,9 +364,19 @@ impl DynamixelProtocolHandler {
     ///     .read(serial_port.as_mut(), 10, 36, 2)
     ///     .expect("Communication error");
     /// assert_eq!(bytes.len(), 2);
-    /// # }
     /// ```
+    #[cfg(feature = "serialport")]
     pub fn read(
+        &self,
+        serial_port: &mut dyn serialport::SerialPort,
+        id: u8,
+        addr: u8,
+        length: u8,
+    ) -> Result<Vec<u8>> {
+        self.read_on_transport(serial_port, id, addr, length)
+    }
+
+    pub(crate) fn read_on_transport(
         &self,
         serial_port: &mut (impl SerialTransport + ?Sized),
         id: u8,
@@ -394,8 +406,6 @@ impl DynamixelProtocolHandler {
     ///
     /// # Examples
     /// ```no_run
-    /// # #[cfg(feature = "serialport")]
-    /// # {
     /// use rustypot::DynamixelProtocolHandler;
     /// use std::time::Duration;
     ///
@@ -409,9 +419,19 @@ impl DynamixelProtocolHandler {
     /// // Write a single byte to register address 24 of motor 33
     /// dph.write(serial_port.as_mut(), 33, 24, &vec![0])
     ///    .expect("Communication error");
-    /// # }
     /// ```
+    #[cfg(feature = "serialport")]
     pub fn write(
+        &self,
+        serial_port: &mut dyn serialport::SerialPort,
+        id: u8,
+        addr: u8,
+        data: &[u8],
+    ) -> Result<()> {
+        self.write_on_transport(serial_port, id, addr, data)
+    }
+
+    pub(crate) fn write_on_transport(
         &self,
         serial_port: &mut (impl SerialTransport + ?Sized),
         id: u8,
@@ -443,7 +463,18 @@ impl DynamixelProtocolHandler {
     ///   5 Data Length Error, 6 Data Limit Error, 7 Access Error), and bit 7 is Alert,
     ///   which only says that a hardware fault is set -- the condition itself must be
     ///   read from the Hardware Error Status register.
+    #[cfg(feature = "serialport")]
     pub fn read_with_error(
+        &self,
+        serial_port: &mut dyn serialport::SerialPort,
+        id: u8,
+        addr: u8,
+        length: u8,
+    ) -> Result<(Vec<u8>, StatusError)> {
+        self.read_with_error_on_transport(serial_port, id, addr, length)
+    }
+
+    pub(crate) fn read_with_error_on_transport(
         &self,
         serial_port: &mut (impl SerialTransport + ?Sized),
         id: u8,
@@ -461,7 +492,18 @@ impl DynamixelProtocolHandler {
 
     /// Same as [DynamixelProtocolHandler::write], and also returns the status packet's
     /// error field. See [DynamixelProtocolHandler::read_with_error].
+    #[cfg(feature = "serialport")]
     pub fn write_with_error(
+        &self,
+        serial_port: &mut dyn serialport::SerialPort,
+        id: u8,
+        addr: u8,
+        data: &[u8],
+    ) -> Result<StatusError> {
+        self.write_with_error_on_transport(serial_port, id, addr, data)
+    }
+
+    pub(crate) fn write_with_error_on_transport(
         &self,
         serial_port: &mut (impl SerialTransport + ?Sized),
         id: u8,
@@ -477,9 +519,10 @@ impl DynamixelProtocolHandler {
         res
     }
 
+    #[cfg(feature = "serialport")]
     pub fn write_fb(
         &self,
-        serial_port: &mut (impl SerialTransport + ?Sized),
+        serial_port: &mut dyn serialport::SerialPort,
         id: u8,
         addr: u8,
         data: &[u8],
@@ -511,8 +554,6 @@ impl DynamixelProtocolHandler {
     ///
     /// # Examples
     /// ```no_run
-    /// # #[cfg(feature = "serialport")]
-    /// # {
     /// use rustypot::DynamixelProtocolHandler;
     /// use std::time::Duration;
     ///
@@ -532,9 +573,19 @@ impl DynamixelProtocolHandler {
     /// for bytes in resp {
     ///     assert_eq!(bytes.len(), 1);
     /// }
-    /// # }
     /// ```
+    #[cfg(feature = "serialport")]
     pub fn sync_read(
+        &self,
+        serial_port: &mut dyn serialport::SerialPort,
+        ids: &[u8],
+        addr: u8,
+        length: u8,
+    ) -> Result<Vec<Vec<u8>>> {
+        self.sync_read_on_transport(serial_port, ids, addr, length)
+    }
+
+    pub(crate) fn sync_read_on_transport(
         &self,
         serial_port: &mut (impl SerialTransport + ?Sized),
         ids: &[u8],
@@ -557,7 +608,18 @@ impl DynamixelProtocolHandler {
     /// goes unnoticed: it keeps answering, so the read succeeds and the caller never sees
     /// the condition. See [DynamixelProtocolHandler::read_with_error] for how to read the
     /// byte on each protocol.
+    #[cfg(feature = "serialport")]
     pub fn sync_read_with_error(
+        &self,
+        serial_port: &mut dyn serialport::SerialPort,
+        ids: &[u8],
+        addr: u8,
+        length: u8,
+    ) -> Result<Vec<(Vec<u8>, StatusError)>> {
+        self.sync_read_with_error_on_transport(serial_port, ids, addr, length)
+    }
+
+    pub(crate) fn sync_read_with_error_on_transport(
         &self,
         serial_port: &mut (impl SerialTransport + ?Sized),
         ids: &[u8],
@@ -598,8 +660,6 @@ impl DynamixelProtocolHandler {
     ///
     /// # Examples
     /// ```no_run
-    /// # #[cfg(feature = "serialport")]
-    /// # {
     /// use rustypot::DynamixelProtocolHandler;
     /// use std::time::Duration;
     ///
@@ -616,9 +676,20 @@ impl DynamixelProtocolHandler {
     ///     .expect("Communication error");
     ///
     /// assert_eq!(resp.len(), 3);
-    /// # }
     /// ```
+    #[cfg(feature = "serialport")]
     pub fn fast_sync_read(
+        &self,
+        serial_port: &mut dyn serialport::SerialPort,
+        ids: &[u8],
+        addr: u8,
+        length: u8,
+    ) -> Result<Vec<Vec<u8>>> {
+        self.fast_sync_read_on_transport(serial_port, ids, addr, length)
+    }
+
+    #[cfg(any(feature = "serialport", test))]
+    fn fast_sync_read_on_transport(
         &self,
         serial_port: &mut (impl SerialTransport + ?Sized),
         ids: &[u8],
@@ -652,8 +723,6 @@ impl DynamixelProtocolHandler {
     ///
     /// # Examples
     /// ```no_run
-    /// # #[cfg(feature = "serialport")]
-    /// # {
     /// use rustypot::DynamixelProtocolHandler;
     /// use std::time::Duration;
     ///
@@ -669,9 +738,19 @@ impl DynamixelProtocolHandler {
     /// //  * writes 1 to register 25 of motor 41
     /// dph.sync_write(serial_port.as_mut(), &[40, 41], 25, &[vec![0], vec![1]])
     ///    .expect("Communication error");
-    /// # }
     /// ```
+    #[cfg(feature = "serialport")]
     pub fn sync_write(
+        &self,
+        serial_port: &mut dyn serialport::SerialPort,
+        ids: &[u8],
+        addr: u8,
+        data: &[Vec<u8>],
+    ) -> Result<()> {
+        self.sync_write_on_transport(serial_port, ids, addr, data)
+    }
+
+    pub(crate) fn sync_write_on_transport(
         &self,
         serial_port: &mut (impl SerialTransport + ?Sized),
         ids: &[u8],
@@ -731,6 +810,7 @@ fn read_data<P: Packet>(sp: &dyn StatusPacket<P>, length: u8) -> Result<Vec<u8>>
 }
 
 trait Protocol<P: Packet> {
+    #[cfg(feature = "serialport")]
     fn ping(&self, port: &mut (impl SerialTransport + ?Sized), id: u8) -> Result<bool> {
         self.send_instruction_packet(port, P::ping_packet(id).as_ref())?;
 
@@ -765,6 +845,7 @@ trait Protocol<P: Packet> {
         Ok(status_packet_ids::<P>(&received))
     }
 
+    #[cfg(feature = "serialport")]
     fn reboot(&self, port: &mut (impl SerialTransport + ?Sized), id: u8) -> Result<bool> {
         self.send_instruction_packet(port, P::reboot_packet(id).as_ref())?;
 
@@ -836,6 +917,7 @@ trait Protocol<P: Packet> {
         self.read_status_packet(port, id).map(|sp| sp.error_byte())
     }
 
+    #[cfg(feature = "serialport")]
     fn write_fb(
         &self,
         port: &mut (impl SerialTransport + ?Sized),
@@ -1209,7 +1291,9 @@ mod tests {
         let mut port = FakePort::new(vec![SYNC_READ_RESPONSE.to_vec()]);
 
         let start = Instant::now();
-        let values = dph.sync_read(&mut port, &[10, 11, 12], 43, 1).unwrap();
+        let values = dph
+            .sync_read_on_transport(&mut port, &[10, 11, 12], 43, 1)
+            .unwrap();
         let elapsed = start.elapsed();
 
         assert_eq!(values, vec![vec![0x20], vec![0x20], vec![0x20]]);
@@ -1225,7 +1309,7 @@ mod tests {
         let mut port = FakePort::new(vec![]);
 
         let start = Instant::now();
-        dph.sync_write(&mut port, &[40, 41], 25, &[vec![0], vec![1]])
+        dph.sync_write_on_transport(&mut port, &[40, 41], 25, &[vec![0], vec![1]])
             .unwrap();
         let elapsed = start.elapsed();
 
@@ -1243,7 +1327,7 @@ mod tests {
         let mut port = FakePort::new(vec![]);
 
         let start = Instant::now();
-        assert!(dph.sync_read(&mut port, &[10], 43, 1).is_err());
+        assert!(dph.sync_read_on_transport(&mut port, &[10], 43, 1).is_err());
         let elapsed = start.elapsed();
 
         assert!(
@@ -1345,7 +1429,7 @@ mod tests {
         let settings = port.settings();
 
         let error = DynamixelProtocolHandler::v2()
-            .reset_turn_count(&mut port, 1)
+            .reset_turn_count_on_transport(&mut port, 1)
             .unwrap();
 
         assert!(error.is_ok());
@@ -1369,7 +1453,7 @@ mod tests {
         let settings = port.settings();
 
         let error = DynamixelProtocolHandler::v1()
-            .reset_turn_count(&mut port, 2)
+            .reset_turn_count_on_transport(&mut port, 2)
             .unwrap();
 
         assert!(error.is_ok());
@@ -1394,7 +1478,7 @@ mod tests {
         let settings = port.settings();
 
         let ids = DynamixelProtocolHandler::v1()
-            .broadcast_ping(&mut port)
+            .broadcast_ping_on_transport(&mut port)
             .unwrap();
 
         assert_eq!(ids, [1, 3]);
@@ -1421,7 +1505,7 @@ mod tests {
         let mut port = FakePort::new(vec![answers]);
 
         let ids = DynamixelProtocolHandler::v1()
-            .broadcast_ping(&mut port)
+            .broadcast_ping_on_transport(&mut port)
             .unwrap();
 
         assert_eq!(ids, [1, 3]);
@@ -1436,7 +1520,7 @@ mod tests {
         let mut port = FakePort::new(vec![answer]);
 
         let ids = DynamixelProtocolHandler::v2()
-            .broadcast_ping(&mut port)
+            .broadcast_ping_on_transport(&mut port)
             .unwrap();
 
         assert_eq!(ids, [1]);
@@ -1458,7 +1542,9 @@ mod tests {
         let dph = DynamixelProtocolHandler::v1();
         let mut port = FakePort::new(vec![SYNC_READ_RESPONSE[..14].to_vec()]);
 
-        let err = dph.sync_read(&mut port, &[10, 11, 12], 43, 1).unwrap_err();
+        let err = dph
+            .sync_read_on_transport(&mut port, &[10, 11, 12], 43, 1)
+            .unwrap_err();
 
         assert_eq!(err.downcast_ref::<SyncReadError>().unwrap().id, 12);
         assert!(err.to_string().starts_with("motor 12: "), "{err}");
@@ -1475,7 +1561,9 @@ mod tests {
         let dph = DynamixelProtocolHandler::v2().with_fast_sync_read();
         let mut port = FakePort::new(vec![answer.to_vec()]);
 
-        let err = dph.sync_read(&mut port, &[3, 7, 4], 132, 4).unwrap_err();
+        let err = dph
+            .sync_read_on_transport(&mut port, &[3, 7, 4], 132, 4)
+            .unwrap_err();
 
         let err = err.downcast_ref::<SyncReadError>().unwrap();
         assert_eq!(err.id, 4);
@@ -1488,7 +1576,8 @@ mod tests {
         let mut port = FakePort::new(vec![SYNC_READ_RESPONSE.to_vec()]);
 
         let start = Instant::now();
-        dph.sync_read(&mut port, &[10, 11, 12], 43, 1).unwrap();
+        dph.sync_read_on_transport(&mut port, &[10, 11, 12], 43, 1)
+            .unwrap();
 
         assert!(start.elapsed() < POST_DELAY);
     }

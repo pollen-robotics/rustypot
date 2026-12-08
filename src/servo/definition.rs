@@ -9,6 +9,8 @@
 use std::collections::BTreeMap;
 
 use crate::SerialTransport;
+#[cfg(feature = "serialport")]
+use serialport::SerialPort;
 
 use crate::servo::{scan_timeout, RegisterError, RegisterInfo, ServoInfo, WordOrder};
 use crate::{DynamixelErrorV1, DynamixelProtocolHandler, Result, StatusError, StatusPacketError};
@@ -60,7 +62,18 @@ impl ServoDefinition {
 
     /// Read register `name` of motor `id` as an integer, decoded from this definition's
     /// word order and the register's sign encoding.
+    #[cfg(feature = "serialport")]
     pub fn read_register(
+        &self,
+        dph: &DynamixelProtocolHandler,
+        port: &mut dyn SerialPort,
+        id: u8,
+        name: &str,
+    ) -> Result<i64> {
+        self.read_register_on_transport(dph, port, id, name)
+    }
+
+    pub(crate) fn read_register_on_transport(
         &self,
         dph: &DynamixelProtocolHandler,
         port: &mut (impl SerialTransport + ?Sized),
@@ -69,13 +82,24 @@ impl ServoDefinition {
     ) -> Result<i64> {
         self.check_protocol(dph)?;
         let reg = self.named(name)?;
-        let bytes = dph.read(port, id, reg.addr, reg.size)?;
+        let bytes = dph.read_on_transport(port, id, reg.addr, reg.size)?;
         Ok(reg.decode(self.info.word_order, &bytes)?)
     }
 
     /// Same as [`read_register`](Self::read_register), plus the status packet's error
     /// field.
+    #[cfg(feature = "serialport")]
     pub fn read_register_with_error(
+        &self,
+        dph: &DynamixelProtocolHandler,
+        port: &mut dyn SerialPort,
+        id: u8,
+        name: &str,
+    ) -> Result<(i64, StatusError)> {
+        self.read_register_with_error_on_transport(dph, port, id, name)
+    }
+
+    pub(crate) fn read_register_with_error_on_transport(
         &self,
         dph: &DynamixelProtocolHandler,
         port: &mut (impl SerialTransport + ?Sized),
@@ -84,14 +108,26 @@ impl ServoDefinition {
     ) -> Result<(i64, StatusError)> {
         self.check_protocol(dph)?;
         let reg = self.named(name)?;
-        let (bytes, error) = dph.read_with_error(port, id, reg.addr, reg.size)?;
+        let (bytes, error) = dph.read_with_error_on_transport(port, id, reg.addr, reg.size)?;
         Ok((reg.decode(self.info.word_order, &bytes)?, error))
     }
 
     /// Write `value` to register `name` of motor `id`, laid out in this definition's word
     /// order and the register's sign encoding. A value that does not fit the register
     /// fails before anything reaches the bus.
+    #[cfg(feature = "serialport")]
     pub fn write_register(
+        &self,
+        dph: &DynamixelProtocolHandler,
+        port: &mut dyn SerialPort,
+        id: u8,
+        name: &str,
+        value: i64,
+    ) -> Result<()> {
+        self.write_register_on_transport(dph, port, id, name, value)
+    }
+
+    pub(crate) fn write_register_on_transport(
         &self,
         dph: &DynamixelProtocolHandler,
         port: &mut (impl SerialTransport + ?Sized),
@@ -101,7 +137,7 @@ impl ServoDefinition {
     ) -> Result<()> {
         self.check_protocol(dph)?;
         let reg = self.named(name)?;
-        dph.write(
+        dph.write_on_transport(
             port,
             id,
             reg.addr,
@@ -111,7 +147,19 @@ impl ServoDefinition {
 
     /// Same as [`write_register`](Self::write_register), plus the status packet's error
     /// field.
+    #[cfg(feature = "serialport")]
     pub fn write_register_with_error(
+        &self,
+        dph: &DynamixelProtocolHandler,
+        port: &mut dyn SerialPort,
+        id: u8,
+        name: &str,
+        value: i64,
+    ) -> Result<StatusError> {
+        self.write_register_with_error_on_transport(dph, port, id, name, value)
+    }
+
+    pub(crate) fn write_register_with_error_on_transport(
         &self,
         dph: &DynamixelProtocolHandler,
         port: &mut (impl SerialTransport + ?Sized),
@@ -121,7 +169,7 @@ impl ServoDefinition {
     ) -> Result<StatusError> {
         self.check_protocol(dph)?;
         let reg = self.named(name)?;
-        dph.write_with_error(
+        dph.write_with_error_on_transport(
             port,
             id,
             reg.addr,
@@ -135,39 +183,42 @@ impl ServoDefinition {
     /// A servo whose firmware has no Sync Read (`supports_sync_read` false: the Feetech
     /// SCS series) is read one id at a time instead, in the order asked. The values come
     /// back the same way, but from one transaction per id rather than one for the bus.
+    #[cfg(feature = "serialport")]
     pub fn sync_read_register(
         &self,
         dph: &DynamixelProtocolHandler,
-        port: &mut (impl SerialTransport + ?Sized),
+        port: &mut dyn SerialPort,
         ids: &[u8],
         name: &str,
     ) -> Result<Vec<i64>> {
-        sync_read_register(dph, port, &self.motors(ids), name)
+        sync_read_register_on_transport(dph, port, &self.motors(ids), name)
     }
 
     /// Same as [`sync_read_register`](Self::sync_read_register), plus each motor's error
     /// field.
+    #[cfg(feature = "serialport")]
     pub fn sync_read_register_with_error(
         &self,
         dph: &DynamixelProtocolHandler,
-        port: &mut (impl SerialTransport + ?Sized),
+        port: &mut dyn SerialPort,
         ids: &[u8],
         name: &str,
     ) -> Result<Vec<(i64, StatusError)>> {
-        sync_read_register_with_error(dph, port, &self.motors(ids), name)
+        sync_read_register_with_error_on_transport(dph, port, &self.motors(ids), name)
     }
 
     /// Sync write `values` to register `name` of `ids`, one value per id, each encoded
     /// like [`write_register`](Self::write_register).
+    #[cfg(feature = "serialport")]
     pub fn sync_write_register(
         &self,
         dph: &DynamixelProtocolHandler,
-        port: &mut (impl SerialTransport + ?Sized),
+        port: &mut dyn SerialPort,
         ids: &[u8],
         name: &str,
         values: &[i64],
     ) -> Result<()> {
-        sync_write_register(dph, port, &self.motors(ids), name, values)
+        sync_write_register_on_transport(dph, port, &self.motors(ids), name, values)
     }
 
     /// Which of `ids` answer, with their model number read as this definition lays it
@@ -177,7 +228,17 @@ impl ServoDefinition {
     /// An absent id costs a timeout, so the sweep runs under one sized to the baud rate,
     /// see [`scan_timeout`], and puts the port's timeout back afterwards. An id that
     /// answers with anything the protocol cannot parse counts as absent.
+    #[cfg(feature = "serialport")]
     pub fn scan(
+        &self,
+        dph: &DynamixelProtocolHandler,
+        port: &mut dyn SerialPort,
+        ids: &[u8],
+    ) -> Result<BTreeMap<u8, u16>> {
+        self.scan_on_transport(dph, port, ids)
+    }
+
+    pub(crate) fn scan_on_transport(
         &self,
         dph: &DynamixelProtocolHandler,
         port: &mut (impl SerialTransport + ?Sized),
@@ -205,7 +266,17 @@ impl ServoDefinition {
     /// timeout per absent id, and behind a USB adapter whose latency timer outlasts the
     /// short timeout `scan` uses. A servo that does not answer a broadcast ping
     /// (`supports_broadcast_ping`) is refused before anything is sent.
+    #[cfg(feature = "serialport")]
     pub fn broadcast_scan(
+        &self,
+        dph: &DynamixelProtocolHandler,
+        port: &mut dyn SerialPort,
+        ids: &[u8],
+    ) -> Result<BTreeMap<u8, u16>> {
+        self.broadcast_scan_on_transport(dph, port, ids)
+    }
+
+    pub(crate) fn broadcast_scan_on_transport(
         &self,
         dph: &DynamixelProtocolHandler,
         port: &mut (impl SerialTransport + ?Sized),
@@ -216,7 +287,7 @@ impl ServoDefinition {
         if !self.info.supports_broadcast_ping {
             return Err(RegisterError::BroadcastPing(self.name).into());
         }
-        let answered = dph.broadcast_ping(port)?;
+        let answered = dph.broadcast_ping_on_transport(port)?;
         Ok(ids
             .iter()
             .filter(|id| answered.contains(id))
@@ -232,7 +303,7 @@ impl ServoDefinition {
         reg: RegisterInfo,
         id: u8,
     ) -> Option<(u8, u16)> {
-        let bytes = dph.read(port, id, reg.addr, reg.size).ok()?;
+        let bytes = dph.read_on_transport(port, id, reg.addr, reg.size).ok()?;
         let model = reg.decode(self.info.word_order, &bytes).ok()?;
         Some((id, model as u16))
     }
@@ -243,7 +314,18 @@ impl ServoDefinition {
     /// Feetech motor only with its lock open: both are done first, and left that way.
     /// The motor answers the write from its old id; an answer refusing it fails with a
     /// [`StatusPacketError`].
+    #[cfg(feature = "serialport")]
     pub fn change_id(
+        &self,
+        dph: &DynamixelProtocolHandler,
+        port: &mut dyn SerialPort,
+        id: u8,
+        new_id: u8,
+    ) -> Result<()> {
+        self.change_id_on_transport(dph, port, id, new_id)
+    }
+
+    pub(crate) fn change_id_on_transport(
         &self,
         dph: &DynamixelProtocolHandler,
         port: &mut (impl SerialTransport + ?Sized),
@@ -260,7 +342,18 @@ impl ServoDefinition {
     /// The EEPROM is opened first, as for [`change_id`](Self::change_id). The motor
     /// answers the write at its old rate, then switches; `port` stays at the old rate, so
     /// switch it too (`set_baud_rate`) to keep talking to the motor.
+    #[cfg(feature = "serialport")]
     pub fn change_baudrate(
+        &self,
+        dph: &DynamixelProtocolHandler,
+        port: &mut dyn SerialPort,
+        id: u8,
+        baudrate: u32,
+    ) -> Result<()> {
+        self.change_baudrate_on_transport(dph, port, id, baudrate)
+    }
+
+    pub(crate) fn change_baudrate_on_transport(
         &self,
         dph: &DynamixelProtocolHandler,
         port: &mut (impl SerialTransport + ?Sized),
@@ -285,7 +378,17 @@ impl ServoDefinition {
     /// [`RegisterError::TurnCountReset`] before anything reaches the bus on a servo not
     /// known to answer it (`supports_turn_count_reset`), and with a [`StatusPacketError`]
     /// when the motor refuses it. Send it with the torque off.
+    #[cfg(feature = "serialport")]
     pub fn reset_turn_count(
+        &self,
+        dph: &DynamixelProtocolHandler,
+        port: &mut dyn SerialPort,
+        id: u8,
+    ) -> Result<()> {
+        self.reset_turn_count_on_transport(dph, port, id)
+    }
+
+    pub(crate) fn reset_turn_count_on_transport(
         &self,
         dph: &DynamixelProtocolHandler,
         port: &mut (impl SerialTransport + ?Sized),
@@ -295,7 +398,7 @@ impl ServoDefinition {
         if !self.info.supports_turn_count_reset {
             return Err(RegisterError::TurnCountReset(self.name).into());
         }
-        self.check_status(id, dph.reset_turn_count(port, id)?)
+        self.check_status(id, dph.reset_turn_count_on_transport(port, id)?)
     }
 
     /// Reset parameters to factory defaults while keeping the motor's ID (Feetech 0x06).
@@ -303,7 +406,17 @@ impl ServoDefinition {
     /// Only the model numbers in `info.parameter_restore_models` are accepted. Torque
     /// must be off and EEPROM unlocked. A missing acknowledgment is returned as an error
     /// without retrying.
+    #[cfg(feature = "serialport")]
     pub fn reset_parameters_keep_id(
+        &self,
+        dph: &DynamixelProtocolHandler,
+        port: &mut dyn SerialPort,
+        id: u8,
+    ) -> Result<()> {
+        self.reset_parameters_keep_id_on_transport(dph, port, id)
+    }
+
+    pub(crate) fn reset_parameters_keep_id_on_transport(
         &self,
         dph: &DynamixelProtocolHandler,
         port: &mut (impl SerialTransport + ?Sized),
@@ -318,7 +431,8 @@ impl ServoDefinition {
         }
         let mut read = |name| -> Result<i64> {
             let register = self.named(name)?;
-            let (bytes, status) = dph.read_with_error(port, id, register.addr, register.size)?;
+            let (bytes, status) =
+                dph.read_with_error_on_transport(port, id, register.addr, register.size)?;
             self.check_status(id, status)?;
             if bytes.len() != usize::from(register.size) {
                 return Err(std::io::Error::new(
@@ -371,7 +485,7 @@ impl ServoDefinition {
     ) -> Result<()> {
         self.check_status(
             id,
-            self.write_register_with_error(dph, port, id, name, value)?,
+            self.write_register_with_error_on_transport(dph, port, id, name, value)?,
         )
     }
 
@@ -406,6 +520,7 @@ impl ServoDefinition {
         }
     }
 
+    #[cfg(feature = "serialport")]
     fn motors(&self, ids: &[u8]) -> Vec<(u8, ServoDefinition)> {
         ids.iter().map(|&id| (id, *self)).collect()
     }
@@ -449,7 +564,17 @@ fn ids(motors: &[(u8, ServoDefinition)]) -> Vec<u8> {
 /// address and size (`RegisterError::Layout` otherwise); each value is decoded through its
 /// motor's definition. When one of them has no Sync Read, the motors are read one at a
 /// time instead, in the order given.
+#[cfg(feature = "serialport")]
 pub fn sync_read_register(
+    dph: &DynamixelProtocolHandler,
+    port: &mut dyn SerialPort,
+    motors: &[(u8, ServoDefinition)],
+    name: &str,
+) -> Result<Vec<i64>> {
+    sync_read_register_on_transport(dph, port, motors, name)
+}
+
+pub(crate) fn sync_read_register_on_transport(
     dph: &DynamixelProtocolHandler,
     port: &mut (impl SerialTransport + ?Sized),
     motors: &[(u8, ServoDefinition)],
@@ -458,14 +583,14 @@ pub fn sync_read_register(
     if !answer_sync_read(motors) {
         return motors
             .iter()
-            .map(|&(id, definition)| definition.read_register(dph, port, id, name))
+            .map(|&(id, definition)| definition.read_register_on_transport(dph, port, id, name))
             .collect();
     }
     let regs = resolve(dph, motors, name)?;
     let Some(&(first, _)) = regs.first() else {
         return Ok(Vec::new());
     };
-    let answers = dph.sync_read(port, &ids(motors), first.addr, first.size)?;
+    let answers = dph.sync_read_on_transport(port, &ids(motors), first.addr, first.size)?;
     regs.iter()
         .zip(answers)
         .map(|(&(reg, order), bytes)| Ok(reg.decode(order, &bytes)?))
@@ -473,7 +598,17 @@ pub fn sync_read_register(
 }
 
 /// Same as [`sync_read_register`], plus each motor's error field.
+#[cfg(feature = "serialport")]
 pub fn sync_read_register_with_error(
+    dph: &DynamixelProtocolHandler,
+    port: &mut dyn SerialPort,
+    motors: &[(u8, ServoDefinition)],
+    name: &str,
+) -> Result<Vec<(i64, StatusError)>> {
+    sync_read_register_with_error_on_transport(dph, port, motors, name)
+}
+
+pub(crate) fn sync_read_register_with_error_on_transport(
     dph: &DynamixelProtocolHandler,
     port: &mut (impl SerialTransport + ?Sized),
     motors: &[(u8, ServoDefinition)],
@@ -482,14 +617,17 @@ pub fn sync_read_register_with_error(
     if !answer_sync_read(motors) {
         return motors
             .iter()
-            .map(|&(id, definition)| definition.read_register_with_error(dph, port, id, name))
+            .map(|&(id, definition)| {
+                definition.read_register_with_error_on_transport(dph, port, id, name)
+            })
             .collect();
     }
     let regs = resolve(dph, motors, name)?;
     let Some(&(first, _)) = regs.first() else {
         return Ok(Vec::new());
     };
-    let answers = dph.sync_read_with_error(port, &ids(motors), first.addr, first.size)?;
+    let answers =
+        dph.sync_read_with_error_on_transport(port, &ids(motors), first.addr, first.size)?;
     regs.iter()
         .zip(answers)
         .map(|(&(reg, order), (bytes, error))| Ok((reg.decode(order, &bytes)?, error)))
@@ -499,7 +637,19 @@ pub fn sync_read_register_with_error(
 /// Sync write `values` to register `name` of `motors`, one value per motor, in one
 /// instruction; each value is laid out through its motor's definition. The same rules
 /// as [`sync_read_register`] apply to the definitions.
+#[cfg(feature = "serialport")]
 pub fn sync_write_register(
+    dph: &DynamixelProtocolHandler,
+    port: &mut dyn SerialPort,
+    motors: &[(u8, ServoDefinition)],
+    name: &str,
+    values: &[i64],
+) -> Result<()> {
+    sync_write_register_on_transport(dph, port, motors, name, values)
+}
+
+#[cfg(any(feature = "serialport", test))]
+fn sync_write_register_on_transport(
     dph: &DynamixelProtocolHandler,
     port: &mut (impl SerialTransport + ?Sized),
     motors: &[(u8, ServoDefinition)],
@@ -557,7 +707,7 @@ impl SyncWrite {
         dph: &DynamixelProtocolHandler,
         port: &mut (impl SerialTransport + ?Sized),
     ) -> Result<()> {
-        dph.sync_write(port, &self.ids, self.addr, &self.data)
+        dph.sync_write_on_transport(port, &self.ids, self.addr, &self.data)
     }
 }
 
@@ -731,7 +881,7 @@ mod tests {
         let written = port.written();
 
         sts3215::DEFINITION
-            .change_id(&DynamixelProtocolHandler::v1(), &mut port, 9, 3)
+            .change_id_on_transport(&DynamixelProtocolHandler::v1(), &mut port, 9, 3)
             .unwrap();
 
         // Torque off (address 40), lock open (55), then the id (5), all at id 9.
@@ -777,7 +927,7 @@ mod tests {
         let alarm = vec![0xFF, 0xFF, 0x09, 0x02, 0x08, 0xEC];
         let mut port = FakePort::new(vec![alarm.clone(), ok, alarm]);
         sts3215::DEFINITION
-            .change_id(&DynamixelProtocolHandler::v1(), &mut port, 9, 3)
+            .change_id_on_transport(&DynamixelProtocolHandler::v1(), &mut port, 9, 3)
             .unwrap();
 
         // An XL330 at id 9 refuses the id write with an access error.
@@ -789,7 +939,7 @@ mod tests {
         ];
         let mut port = FakePort::new(vec![ok, refused]);
         let err = xl330::DEFINITION
-            .change_id(&DynamixelProtocolHandler::v2(), &mut port, 9, 3)
+            .change_id_on_transport(&DynamixelProtocolHandler::v2(), &mut port, 9, 3)
             .unwrap_err();
 
         assert_eq!(
@@ -810,7 +960,7 @@ mod tests {
         let v2 = DynamixelProtocolHandler::v2();
 
         xl330::DEFINITION
-            .change_baudrate(&v2, &mut port, 1, 1_000_000)
+            .change_baudrate_on_transport(&v2, &mut port, 1, 1_000_000)
             .unwrap();
 
         let writes: Vec<_> = written
@@ -823,7 +973,7 @@ mod tests {
 
         // A rate the servo cannot take is refused before anything is sent.
         let err = xl330::DEFINITION
-            .change_baudrate(&v2, &mut port, 1, 250_000)
+            .change_baudrate_on_transport(&v2, &mut port, 1, 250_000)
             .unwrap_err();
         assert!(matches!(
             err.downcast_ref::<RegisterError>(),
@@ -842,7 +992,7 @@ mod tests {
         let written = port.written();
 
         let value = sts3215::DEFINITION
-            .read_register(
+            .read_register_on_transport(
                 &DynamixelProtocolHandler::v1(),
                 &mut port,
                 1,
@@ -853,7 +1003,7 @@ mod tests {
 
         // A handler of another protocol is refused before anything is sent.
         let err = sts3215::DEFINITION
-            .read_register(
+            .read_register_on_transport(
                 &DynamixelProtocolHandler::v2(),
                 &mut port,
                 1,
@@ -876,7 +1026,8 @@ mod tests {
 
         // One Sync Write at address 42, two bytes each: -100 sign-magnitude and
         // little-endian for the STS3215, 0x1234 big-endian for the SCS0009.
-        sync_write_register(&v1, &mut port, &motors, "goal_position", &[-100, 0x1234]).unwrap();
+        sync_write_register_on_transport(&v1, &mut port, &motors, "goal_position", &[-100, 0x1234])
+            .unwrap();
         assert_eq!(
             written.lock().unwrap()[0][5..13],
             [0x2A, 0x02, 0x01, 0x64, 0x80, 0x02, 0x12, 0x34]
@@ -884,13 +1035,15 @@ mod tests {
 
         // The lock register is at 55 on the STS3215 and 48 on the SCS0009: no single
         // instruction reaches both. A value per motor is needed too. Nothing is sent.
-        let layout = sync_write_register(&v1, &mut port, &motors, "lock", &[0, 0]).unwrap_err();
+        let layout =
+            sync_write_register_on_transport(&v1, &mut port, &motors, "lock", &[0, 0]).unwrap_err();
         assert!(matches!(
             layout.downcast_ref::<RegisterError>(),
             Some(RegisterError::Layout(_))
         ));
         let count =
-            sync_write_register(&v1, &mut port, &motors, "goal_position", &[0]).unwrap_err();
+            sync_write_register_on_transport(&v1, &mut port, &motors, "goal_position", &[0])
+                .unwrap_err();
         assert!(matches!(
             count.downcast_ref::<RegisterError>(),
             Some(RegisterError::ValueCount { ids: 2, values: 1 })

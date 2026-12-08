@@ -14,6 +14,7 @@ pub trait Packet {
     fn get_payload_size(header: &[u8]) -> Result<usize>;
 
     fn ping_packet(id: u8) -> Box<dyn InstructionPacket<Self>>;
+    #[cfg(any(feature = "serialport", test))]
     fn reboot_packet(id: u8) -> Box<dyn InstructionPacket<Self>>;
     /// The instruction that zeroes the turn count a servo keeps past its encoder's zero:
     /// Feetech's RESET (0x0A) on protocol v1, Dynamixel's Clear (0x10, Clear Multi-Turn)

@@ -182,10 +182,11 @@ crate::register_servo!(
 
 #[cfg(test)]
 mod tests {
+    use super::ServoKind;
     use super::{
         dynamixel::{mx, xl330, xl430},
         feetech::{scs0009, sts3215},
-        Encoding, ServoKind, WordOrder,
+        Encoding, WordOrder,
     };
 
     #[test]
@@ -308,6 +309,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "serialport")]
     #[test]
     fn port_settings_reach_the_serial_port() {
         use crate::fake_port::FakePort;
@@ -316,7 +318,7 @@ mod tests {
         let port = FakePort::new(vec![]);
         let settings = port.settings();
         let mut c = sts3215::Sts3215Controller::new()
-            .with_transport(Box::new(port))
+            .with_serial_port(Box::new(port))
             .with_protocol_v1();
 
         c.set_baudrate(57_600).unwrap();
@@ -327,6 +329,7 @@ mod tests {
         assert_eq!(settings.timeouts.last(), Some(&Duration::from_millis(20)));
     }
 
+    #[cfg(feature = "serialport")]
     #[test]
     fn a_controller_resets_the_turn_count_of_a_servo_known_to_answer_it_only() {
         use crate::fake_port::FakePort;
@@ -336,7 +339,7 @@ mod tests {
         let port = FakePort::new(vec![]);
         let written = port.written();
         let mut c = xl430::Xl430Controller::new()
-            .with_transport(Box::new(port))
+            .with_serial_port(Box::new(port))
             .with_protocol_v2();
         let error = c.reset_turn_count(1).unwrap_err();
         assert!(matches!(
@@ -349,7 +352,7 @@ mod tests {
         let port = FakePort::new(vec![vec![0xFF, 0xFF, 0x01, 0x02, 0x00, 0xFC]]);
         let written = port.written();
         let mut c = sts3215::Sts3215Controller::new()
-            .with_transport(Box::new(port))
+            .with_serial_port(Box::new(port))
             .with_protocol_v1();
         assert!(c.reset_turn_count(1).unwrap().is_ok());
         assert_eq!(
@@ -358,6 +361,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "serialport")]
     #[test]
     fn registers_are_read_and_written_by_name() {
         use crate::fake_port::FakePort;
@@ -369,7 +373,7 @@ mod tests {
         ]);
         let written = port.written();
         let mut c = sts3215::Sts3215Controller::new()
-            .with_transport(Box::new(port))
+            .with_serial_port(Box::new(port))
             .with_protocol_v1();
 
         // Sign-magnitude on bit 11: 0x0AC5 is -709.
@@ -383,6 +387,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "serialport")]
     #[test]
     fn an_answer_of_another_size_fails_every_way_to_read_a_register() {
         use crate::fake_port::FakePort;
@@ -414,7 +419,7 @@ mod tests {
         let port = FakePort::new(vec![vec![0xFF, 0xFF, 0x01, 0x02, 0x00, 0xFC]]);
         let written = port.written();
         let mut c = scs0009::Scs0009Controller::new()
-            .with_transport(Box::new(port))
+            .with_serial_port(Box::new(port))
             .with_protocol_v1();
 
         c.write_register(1, "goal_position", 0x1234).unwrap();
@@ -424,6 +429,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "serialport")]
     #[test]
     fn a_bad_name_or_value_never_reaches_the_bus() {
         use crate::fake_port::FakePort;
@@ -431,7 +437,7 @@ mod tests {
         let port = FakePort::new(vec![]);
         let written = port.written();
         let mut c = sts3215::Sts3215Controller::new()
-            .with_transport(Box::new(port))
+            .with_serial_port(Box::new(port))
             .with_protocol_v1();
 
         assert_eq!(
@@ -447,6 +453,7 @@ mod tests {
         assert!(written.lock().unwrap().is_empty());
     }
 
+    #[cfg(feature = "serialport")]
     #[test]
     fn a_servo_without_sync_read_is_read_one_id_at_a_time() {
         use crate::fake_port::FakePort;
@@ -458,7 +465,7 @@ mod tests {
         ]);
         let written = port.written();
         let mut c = scs0009::Scs0009Controller::new()
-            .with_transport(Box::new(port))
+            .with_serial_port(Box::new(port))
             .with_protocol_v1();
 
         assert_eq!(
@@ -473,6 +480,7 @@ mod tests {
         assert_eq!([written[0][2], written[1][2]], [1, 2]);
     }
 
+    #[cfg(feature = "serialport")]
     #[test]
     fn a_bus_failure_is_tried_again_until_the_retries_run_out() {
         use crate::fake_port::FakePort;
@@ -484,7 +492,7 @@ mod tests {
         let port = FakePort::new(vec![vec![], answer.clone()]);
         let written = port.written();
         let mut c = sts3215::Sts3215Controller::new()
-            .with_transport(Box::new(port))
+            .with_serial_port(Box::new(port))
             .with_protocol_v1();
         assert_eq!(
             c.with_retries(1, |c| c.read_register(1, "present_position"))
@@ -497,7 +505,7 @@ mod tests {
         let port = FakePort::new(vec![vec![], answer]);
         let written = port.written();
         let mut c = sts3215::Sts3215Controller::new()
-            .with_transport(Box::new(port))
+            .with_serial_port(Box::new(port))
             .with_protocol_v1();
         assert!(c
             .with_retries(0, |c| c.read_register(1, "present_position"))
@@ -505,6 +513,7 @@ mod tests {
         assert_eq!(written.lock().unwrap().len(), 1);
     }
 
+    #[cfg(feature = "serialport")]
     #[test]
     fn a_bad_name_or_value_is_not_tried_again() {
         use crate::fake_port::FakePort;
@@ -512,7 +521,7 @@ mod tests {
         let port = FakePort::new(vec![]);
         let written = port.written();
         let mut c = sts3215::Sts3215Controller::new()
-            .with_transport(Box::new(port))
+            .with_serial_port(Box::new(port))
             .with_protocol_v1();
 
         let mut attempts = 0;
@@ -526,6 +535,7 @@ mod tests {
         assert!(written.lock().unwrap().is_empty());
     }
 
+    #[cfg(feature = "serialport")]
     #[test]
     fn a_scan_reports_the_ids_that_answer_and_puts_the_timeout_back() {
         use crate::fake_port::FakePort;
@@ -539,7 +549,7 @@ mod tests {
         ]);
         let settings = port.settings();
         let mut c = sts3215::Sts3215Controller::new()
-            .with_transport(Box::new(port))
+            .with_serial_port(Box::new(port))
             .with_protocol_v1();
 
         let found = c.scan(&[1, 2, 3]).unwrap();
@@ -555,6 +565,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "serialport")]
     #[test]
     fn a_full_scan_sweeps_every_id_the_protocol_allows() {
         use crate::fake_port::FakePort;
@@ -563,7 +574,7 @@ mod tests {
         let port = FakePort::new(vec![]);
         let written = port.written();
         let mut c = sts3215::Sts3215Controller::new()
-            .with_transport(Box::new(port))
+            .with_serial_port(Box::new(port))
             .with_protocol_v1();
         assert!(c.scan_all().unwrap().is_empty());
         assert_eq!(written.lock().unwrap().len(), 254);
@@ -571,12 +582,13 @@ mod tests {
         let port = FakePort::new(vec![]);
         let written = port.written();
         let mut c = xl330::Xl330Controller::new()
-            .with_transport(Box::new(port))
+            .with_serial_port(Box::new(port))
             .with_protocol_v2();
         assert!(c.scan_all().unwrap().is_empty());
         assert_eq!(written.lock().unwrap().len(), 253);
     }
 
+    #[cfg(feature = "serialport")]
     #[test]
     fn a_broadcast_scan_pings_once_then_reads_the_motors_that_answered() {
         use crate::fake_port::FakePort;
@@ -593,7 +605,7 @@ mod tests {
         ]);
         let written = port.written();
         let mut c = sts3215::Sts3215Controller::new()
-            .with_transport(Box::new(port))
+            .with_serial_port(Box::new(port))
             .with_protocol_v1();
 
         let found = c.broadcast_scan(&[1, 2, 3]).unwrap();
@@ -608,12 +620,13 @@ mod tests {
         let port = FakePort::new(vec![]);
         let written = port.written();
         let mut c = xl330::Xl330Controller::new()
-            .with_transport(Box::new(port))
+            .with_serial_port(Box::new(port))
             .with_protocol_v2();
         assert!(c.broadcast_scan_all().unwrap().is_empty());
         assert_eq!(written.lock().unwrap().len(), 1);
     }
 
+    #[cfg(feature = "serialport")]
     #[test]
     fn a_broadcast_scan_refuses_a_servo_that_does_not_answer_one() {
         use crate::fake_port::FakePort;
@@ -621,7 +634,7 @@ mod tests {
         let port = FakePort::new(vec![]);
         let written = port.written();
         let mut c = scs0009::Scs0009Controller::new()
-            .with_transport(Box::new(port))
+            .with_serial_port(Box::new(port))
             .with_protocol_v1();
 
         let err = c.broadcast_scan_all().unwrap_err();

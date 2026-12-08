@@ -232,6 +232,7 @@ impl Packet for PacketV2 {
         })
     }
 
+    #[cfg(any(feature = "serialport", test))]
     fn reboot_packet(id: u8) -> Box<dyn InstructionPacket<Self>> {
         Box::new(InstructionPacketV2 {
             id,
@@ -521,6 +522,7 @@ pub(crate) enum InstructionKindV2 {
     Read,
     Write,
     FactoryReset,
+    #[cfg(any(feature = "serialport", test))]
     Reboot,
     /// Reset information the servo keeps in memory; with the Clear Multi-Turn
     /// parameters, its turn count.
@@ -537,6 +539,7 @@ impl InstructionKindV2 {
             InstructionKindV2::Read => 0x02,
             InstructionKindV2::Write => 0x03,
             InstructionKindV2::FactoryReset => 0x06,
+            #[cfg(any(feature = "serialport", test))]
             InstructionKindV2::Reboot => 0x08,
             InstructionKindV2::Clear => 0x10,
             InstructionKindV2::SyncRead => 0x82,

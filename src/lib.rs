@@ -100,9 +100,3 @@ fn rustypot(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
 #[cfg(feature = "python")]
 define_stub_info_gatherer!(stub_info);
-
-#[cfg(feature = "serialport")]
-#[doc(hidden)]
-pub fn serial_port_transport(port: Box<dyn serialport::SerialPort>) -> Box<dyn SerialTransport> {
-    Box::new(transport::SerialPortTransport(port))
-}
