@@ -678,6 +678,28 @@ fn status_packet_ids<P: Packet>(bytes: &[u8]) -> Vec<u8> {
     ids
 }
 
+/// The data of the status packet answering a read of `length` bytes.
+///
+/// A motor answers a read with the bytes it was asked for. A status packet with any other
+/// number of them is not that answer, however right its id and checksum: the answer to an
+/// earlier instruction arriving late, say, or a motor answering with its error field
+/// alone. Handing it on would have the caller decode a value the register never held, so
+/// it is an error, which says what arrived and gives the motor's error field.
+fn read_data<P: Packet>(sp: &dyn StatusPacket<P>, length: u8) -> Result<Vec<u8>> {
+    let data = sp.params();
+    if data.len() != usize::from(length) {
+        return Err(Box::new(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "expected {length} bytes, got {} ({})",
+                data.len(),
+                StatusError::new(sp.error_byte())
+            ),
+        )));
+    }
+    Ok(data.clone())
+}
+
 trait Protocol<P: Packet> {
     fn ping(&self, port: &mut dyn SerialPort, id: u8) -> Result<bool> {
         self.send_instruction_packet(port, P::ping_packet(id).as_ref())?;
@@ -737,8 +759,8 @@ trait Protocol<P: Packet> {
 
     fn read(&self, port: &mut dyn SerialPort, id: u8, addr: u8, length: u8) -> Result<Vec<u8>> {
         self.send_instruction_packet(port, P::read_packet(id, addr, length).as_ref())?;
-        self.read_status_packet(port, id)
-            .map(|sp| sp.params().to_vec())
+        let sp = self.read_status_packet(port, id)?;
+        read_data(sp.as_ref(), length)
     }
     fn write(&self, port: &mut dyn SerialPort, id: u8, addr: u8, data: &[u8]) -> Result<()> {
         self.send_instruction_packet(port, P::write_packet(id, addr, data).as_ref())?;
@@ -753,8 +775,8 @@ trait Protocol<P: Packet> {
         length: u8,
     ) -> Result<(Vec<u8>, u8)> {
         self.send_instruction_packet(port, P::read_packet(id, addr, length).as_ref())?;
-        self.read_status_packet(port, id)
-            .map(|sp| (sp.params().to_vec(), sp.error_byte()))
+        let sp = self.read_status_packet(port, id)?;
+        Ok((read_data(sp.as_ref(), length)?, sp.error_byte()))
     }
 
     fn write_with_error(
@@ -790,10 +812,11 @@ trait Protocol<P: Packet> {
         self.send_instruction_packet(port, P::sync_read_packet(ids, addr, length).as_ref())?;
         let mut result = Vec::new();
         for &id in ids {
-            let sp = self
+            let data = self
                 .read_status_packet(port, id)
+                .and_then(|sp| read_data(sp.as_ref(), length))
                 .map_err(|cause| SyncReadError::boxed(id, cause))?;
-            result.push(sp.params().to_vec());
+            result.push(data);
         }
         Ok(result)
     }
@@ -807,10 +830,11 @@ trait Protocol<P: Packet> {
         self.send_instruction_packet(port, P::sync_read_packet(ids, addr, length).as_ref())?;
         let mut result = Vec::with_capacity(ids.len());
         for &id in ids {
-            let sp = self
+            let answer = self
                 .read_status_packet(port, id)
+                .and_then(|sp| Ok((read_data(sp.as_ref(), length)?, sp.error_byte())))
                 .map_err(|cause| SyncReadError::boxed(id, cause))?;
-            result.push((sp.params().to_vec(), sp.error_byte()));
+            result.push(answer);
         }
         Ok(result)
     }
@@ -1177,6 +1201,88 @@ mod tests {
             elapsed >= POST_DELAY,
             "sync_read returned after {elapsed:?}, before the {POST_DELAY:?} post delay"
         );
+    }
+
+    #[test]
+    fn a_read_answered_with_another_number_of_bytes_is_an_error() {
+        // Motor 1, asked for the 2 bytes at address 56, answers with none (the status
+        // packet of a write, as when the answer to an earlier instruction arrives late),
+        // then with 1, 3 and 9.
+        let v1 = DynamixelProtocolHandler::v1();
+        for (answer, got) in [
+            (vec![0xFF, 0xFF, 0x01, 0x02, 0x00, 0xFC], 0),
+            (vec![0xFF, 0xFF, 0x01, 0x03, 0x00, 0x34, 0xC7], 1),
+            (
+                vec![0xFF, 0xFF, 0x01, 0x05, 0x00, 0x34, 0x12, 0x56, 0x5D],
+                3,
+            ),
+            (
+                vec![
+                    0xFF, 0xFF, 0x01, 0x0B, 0x00, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0xC6,
+                ],
+                9,
+            ),
+        ] {
+            let mut port = FakePort::new(vec![answer.clone(), answer]);
+            let expected = format!("expected 2 bytes, got {got} (no error)");
+
+            let error = v1.read(&mut port, 1, 56, 2).unwrap_err();
+            assert_eq!(error.to_string(), expected);
+            assert_eq!(
+                error.downcast_ref::<io::Error>().map(io::Error::kind),
+                Some(io::ErrorKind::InvalidData)
+            );
+            let error = v1.read_with_error(&mut port, 1, 56, 2).unwrap_err();
+            assert_eq!(error.to_string(), expected);
+        }
+
+        // The 2 bytes asked for are an answer, as before.
+        let mut port = FakePort::new(vec![vec![0xFF, 0xFF, 0x01, 0x04, 0x00, 0x00, 0x08, 0xF2]]);
+        assert_eq!(v1.read(&mut port, 1, 56, 2).unwrap(), [0x00, 0x08]);
+    }
+
+    #[test]
+    fn a_read_answered_with_an_error_and_no_data_reports_the_error_field() {
+        // Motor 1, asked for the 4 bytes at address 132 on protocol v2, answers with
+        // error number 7 (access error) and no data.
+        let answer = vec![
+            0xFF, 0xFF, 0xFD, 0x00, 0x01, 0x04, 0x00, 0x55, 0x07, 0xB0, 0x8C,
+        ];
+        let mut port = FakePort::new(vec![answer]);
+
+        let error = DynamixelProtocolHandler::v2()
+            .read_with_error(&mut port, 1, 132, 4)
+            .unwrap_err();
+
+        assert_eq!(
+            error.to_string(),
+            "expected 4 bytes, got 0 (status error 0x07)"
+        );
+    }
+
+    #[test]
+    fn a_sync_read_names_the_motor_that_answered_with_another_number_of_bytes() {
+        // Asked for 2 bytes each, motor 1 answers with them and motor 2 with none.
+        let answers = [
+            [0xFF, 0xFF, 0x01, 0x04, 0x00, 0x00, 0x08, 0xF2].as_slice(),
+            [0xFF, 0xFF, 0x02, 0x02, 0x00, 0xFB].as_slice(),
+        ]
+        .concat();
+        let v1 = DynamixelProtocolHandler::v1();
+        let mut port = FakePort::new(vec![answers.clone(), answers]);
+
+        for error in [
+            v1.sync_read(&mut port, &[1, 2], 56, 2).unwrap_err(),
+            v1.sync_read_with_error(&mut port, &[1, 2], 56, 2)
+                .unwrap_err(),
+        ] {
+            let error = error.downcast_ref::<SyncReadError>().unwrap();
+            assert_eq!(error.id, 2);
+            assert_eq!(
+                error.to_string(),
+                "motor 2: expected 2 bytes, got 0 (no error)"
+            );
+        }
     }
 
     #[test]
