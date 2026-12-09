@@ -918,6 +918,44 @@ mod tests {
     }
 
     #[test]
+    fn a_motor_answering_without_data_fails_the_sync_read_instead_of_reading_as_zero() {
+        // Motor 1 answers with its present position, 2048, motor 2 with a status packet
+        // that carries no data.
+        let answers = [
+            [0xFF, 0xFF, 0x01, 0x04, 0x00, 0x00, 0x08, 0xF2].as_slice(),
+            [0xFF, 0xFF, 0x02, 0x02, 0x00, 0xFB].as_slice(),
+        ]
+        .concat();
+        let port = FakePort::new(vec![answers]);
+        let mut bus = Bus::new(
+            Box::new(port),
+            BTreeMap::from([(1, sts3215::DEFINITION), (2, sts3215::DEFINITION)]),
+        );
+
+        let error = bus
+            .sync_read_register_with_error(&[1, 2], "present_position")
+            .unwrap_err();
+
+        assert_eq!(error.downcast_ref::<SyncReadError>().map(|e| e.id), Some(2));
+    }
+
+    #[test]
+    fn an_answer_of_another_size_is_tried_again_like_a_bus_failure() {
+        // The status packet of an earlier write arrives late and is read as the answer;
+        // the second attempt gets the present position, 2048.
+        let port = FakePort::new(vec![
+            vec![0xFF, 0xFF, 0x01, 0x02, 0x00, 0xFC],
+            vec![0xFF, 0xFF, 0x01, 0x04, 0x00, 0x00, 0x08, 0xF2],
+        ]);
+        let written = port.written();
+        let mut bus = Bus::new(Box::new(port), BTreeMap::from([(1, sts3215::DEFINITION)]));
+
+        assert!(bus.read_register(1, "present_position").is_err());
+        assert_eq!(bus.read_register(1, "present_position").unwrap(), 2048);
+        assert_eq!(written.lock().unwrap().len(), 2);
+    }
+
+    #[test]
     fn named_block_reads_decode_values_and_preserve_status() {
         let reply = vec![0xFF, 0xFF, 1, 6, 0x20, 0x00, 0x08, 0x64, 0x80, 0xEC];
         let port = FakePort::new(vec![reply]);
