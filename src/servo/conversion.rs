@@ -284,4 +284,11 @@ mod tests {
             ),
         );
     }
+
+    #[test]
+    fn xl330_temperature_rounds() {
+        use dynamixel::xl330::conv::temperature_to_dxl;
+        assert_eq!(temperature_to_dxl(41.4), 41);
+        assert_eq!(temperature_to_dxl(41.7), 42);
+    }
 }

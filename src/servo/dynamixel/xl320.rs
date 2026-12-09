@@ -75,7 +75,11 @@ pub mod conv {
     ///
     /// Works in joint and multi-turn mode
     pub fn radians_to_xl320_pos(rads: f64) -> i16 {
-        (1024.0 * (150.0_f64.to_radians() + rads) / 300.0_f64.to_radians()).round() as i16
+        // 1023 is the last valid step: 150° itself, or anything that rounds to it, is out of
+        // range for the XL-320.
+        (1024.0 * (150.0_f64.to_radians() + rads) / 300.0_f64.to_radians())
+            .round()
+            .clamp(0.0, 1023.0) as i16
     }
 
     /// Dynamixel absolute speed to radians per second
@@ -164,7 +168,8 @@ mod tests {
     fn position_conversions() {
         assert_eq!(radians_to_xl320_pos(0.0), 512);
         assert_eq!(radians_to_xl320_pos(-150.0_f64.to_radians()), 0);
-        assert_eq!(radians_to_xl320_pos(150.0_f64.to_radians()), 1024);
+        assert_eq!(radians_to_xl320_pos(149.95_f64.to_radians()), 1023);
+        assert_eq!(radians_to_xl320_pos(150.0_f64.to_radians()), 1023);
 
         assert_eq!(xl320_pos_to_radians(0), -150.0_f64.to_radians());
         assert_eq!(xl320_pos_to_radians(512), 0.0);

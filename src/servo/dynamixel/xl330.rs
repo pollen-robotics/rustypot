@@ -169,7 +169,7 @@ pub mod conv {
     ///
     /// write_temperature_limit
     pub fn temperature_to_dxl(temp: f32) -> u8 {
-        temp as u8
+        temp.round() as u8
     }
 
     /// Dynamixel pwm to %
