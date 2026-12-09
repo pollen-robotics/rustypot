@@ -1,5 +1,19 @@
 ## Unreleased
 
+- A read answered with another number of bytes than it asked for is an error, where the
+  answer used to be handed on as it came. `DynamixelProtocolHandler::read`,
+  `read_with_error`, `sync_read` and `sync_read_with_error` check it, so every read built
+  on them does, on Rust and on Python: the typed accessors (`read_present_position`,
+  `sync_read_present_position`, ...), which panicked on such an answer, and
+  `read_register`, `sync_read_register` and the `Bus` reads, which decoded it as a number
+  (0 for an answer without data). The error is an `io::Error` of kind `InvalidData`
+  saying what arrived and giving the motor's error field, `expected 2 bytes, got 0 (no
+  error)`; a sync read names the motor, as any `SyncReadError`; and `with_retries` tries
+  it again, like a timeout. Such an answer is the status packet of an earlier instruction
+  arriving late, or a motor answering with its error field alone.
+- STS3215: a speed of `0x8000`, the sign bit with no magnitude, reads as 0 through
+  `read_present_speed`, `read_goal_speed` and their aliases. It read as 32768 steps per
+  second forwards, about 50 rad/s, where `read_register` gave 0 for the same bytes.
 - Orbita 2D and 3D Poulpe: `write_target_position_fb` returns an error when the feedback
   is not the 8 or 12 bytes it is built from, `expected 8 bytes of feedback, got 0`, where
   it panicked. A write acknowledged without feedback is such an answer.
