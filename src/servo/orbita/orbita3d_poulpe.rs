@@ -295,3 +295,52 @@ impl Pid {
         bytes.try_into().unwrap()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fake_port::FakePort;
+    use crate::DynamixelProtocolHandler;
+
+    /// The status packet of motor `id` on protocol v1, carrying `params`.
+    fn status_packet(id: u8, params: &[u8]) -> Vec<u8> {
+        let length = params.len() as u8 + 2;
+        let sum = params
+            .iter()
+            .fold(id.wrapping_add(length), |sum, byte| sum.wrapping_add(*byte));
+        let mut packet = vec![0xFF, 0xFF, id, length, 0x00];
+        packet.extend_from_slice(params);
+        packet.push(!sum);
+        packet
+    }
+
+    #[test]
+    fn a_feedback_of_another_size_is_an_error() {
+        let dph = DynamixelProtocolHandler::v1();
+        let target = MotorValue {
+            top: 0.5_f32,
+            middle: -0.25,
+            bottom: 0.0,
+        };
+
+        // The feedback of a target position is the present position of the three motors.
+        let present = MotorValue {
+            top: 1.0_f32,
+            middle: -2.0,
+            bottom: 3.0,
+        };
+        let mut port = FakePort::new(vec![status_packet(42, &present.to_le_bytes())]);
+        let feedback = write_target_position_fb(&dph, &mut port, 42, target).unwrap();
+        assert_eq!(feedback.position, present);
+
+        // A plain acknowledgement, the feedback of two motors, and one byte too many.
+        for size in [0, 8, 13] {
+            let mut port = FakePort::new(vec![status_packet(42, &vec![0; size])]);
+            let error = write_target_position_fb(&dph, &mut port, 42, target).unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                format!("expected 12 bytes of feedback, got {size}")
+            );
+        }
+    }
+}
