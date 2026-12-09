@@ -14,6 +14,9 @@
 - STS3215: a speed of `0x8000`, the sign bit with no magnitude, reads as 0 through
   `read_present_speed`, `read_goal_speed` and their aliases. It read as 32768 steps per
   second forwards, about 50 rad/s, where `read_register` gave 0 for the same bytes.
+- Orbita 2D and 3D Poulpe: `write_target_position_fb` returns an error when the feedback
+  is not the 8 or 12 bytes it is built from, `expected 8 bytes of feedback, got 0`, where
+  it panicked. A write acknowledged without feedback is such an answer.
 
 ## Version 1.16.0
 
