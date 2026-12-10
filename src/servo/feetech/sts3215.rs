@@ -113,7 +113,9 @@ impl Conversion for Velocity {
     }
 
     fn to_raw(value: f64) -> u16 {
-        let mut value = (4096.0 - 1.0) * value / (2.0 * PI);
+        // Rounded before the sign is taken, so a speed that rounds to 0 is written as 0
+        // and not as 0x8000, which reads back as the largest positive speed.
+        let mut value = ((4096.0 - 1.0) * value / (2.0 * PI)).round();
         if value < 0.0 {
             value = -value + (1 << 15) as f64;
         }
@@ -145,7 +147,10 @@ impl Conversion for Offset {
     fn to_raw(value: f64) -> u16 {
         use std::f64::consts::PI;
 
-        let magnitude = (value.abs() * f64::from(MAX_MAGNITUDE) / PI) as u16;
+        // Capped so that a value a hair past ±π cannot round up into the sign bit.
+        let magnitude = (value.abs() * f64::from(MAX_MAGNITUDE) / PI)
+            .round()
+            .min(f64::from(MAX_MAGNITUDE)) as u16;
 
         if value.is_sign_negative() {
             magnitude | (1 << 11)
@@ -221,8 +226,9 @@ mod tests {
         assert_eq!(Offset::to_raw(0.0), 0);
         assert_eq!(Offset::to_raw(PI), 2047);
         assert_eq!(Offset::to_raw(-PI), 4095);
-        assert_eq!(Offset::to_raw(FRAC_PI_2), 1023);
-        assert_eq!(Offset::to_raw(-FRAC_PI_2), 3071);
+        // π/2 is 1023.5 steps, a tie that rounds away from zero.
+        assert_eq!(Offset::to_raw(FRAC_PI_2), 1024);
+        assert_eq!(Offset::to_raw(-FRAC_PI_2), 3072);
 
         assert_eq!(Offset::from_raw(0), 0.0);
         assert_eq!(Offset::from_raw(2047), PI);

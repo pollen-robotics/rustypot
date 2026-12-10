@@ -62,7 +62,7 @@ impl Conversion for AnglePosition {
     }
 
     fn to_raw(value: f64) -> i16 {
-        let a = (1024.0 * value / 270.0_f64.to_radians() + 511.0) as i16;
+        let a = (1024.0 * value / 270.0_f64.to_radians() + 511.0).round() as i16;
         a.to_be()
     }
 }

@@ -75,7 +75,11 @@ pub mod conv {
     ///
     /// Works in joint and multi-turn mode
     pub fn radians_to_xl320_pos(rads: f64) -> i16 {
-        (1024.0 * (150.0_f64.to_radians() + rads) / 300.0_f64.to_radians()) as i16
+        // 1023 is the last valid step: 150° itself, or anything that rounds to it, is out of
+        // range for the XL-320.
+        (1024.0 * (150.0_f64.to_radians() + rads) / 300.0_f64.to_radians())
+            .round()
+            .clamp(0.0, 1023.0) as i16
     }
 
     /// Dynamixel absolute speed to radians per second
@@ -90,7 +94,7 @@ pub mod conv {
     /// Works for moving_speed in joint mode for instance
     pub fn rad_per_sec_to_xl320_abs_speed(speed: f64) -> u16 {
         let rpm = speed / 0.10472;
-        (rpm / 0.111) as u16
+        (rpm / 0.111).round() as u16
     }
     /// Dynamixel speed to radians per second
     ///
@@ -130,7 +134,7 @@ pub mod conv {
         assert!(torque >= 0.0);
         assert!(torque <= 100.0);
 
-        (torque * 1023.0 / 100.0) as u16
+        (torque * 1023.0 / 100.0).round() as u16
     }
     /// Dynamixel load to torque percentage
     ///
@@ -164,7 +168,8 @@ mod tests {
     fn position_conversions() {
         assert_eq!(radians_to_xl320_pos(0.0), 512);
         assert_eq!(radians_to_xl320_pos(-150.0_f64.to_radians()), 0);
-        assert_eq!(radians_to_xl320_pos(150.0_f64.to_radians()), 1024);
+        assert_eq!(radians_to_xl320_pos(149.95_f64.to_radians()), 1023);
+        assert_eq!(radians_to_xl320_pos(150.0_f64.to_radians()), 1023);
 
         assert_eq!(xl320_pos_to_radians(0), -150.0_f64.to_radians());
         assert_eq!(xl320_pos_to_radians(512), 0.0);
@@ -196,7 +201,7 @@ mod tests {
     #[test]
     fn torque_conversions() {
         assert_eq!(torque_to_xl320_abs_load(0.0), 0);
-        assert_eq!(torque_to_xl320_abs_load(50.0), 511);
+        assert_eq!(torque_to_xl320_abs_load(50.0), 512); // 511.5, rounded half away from zero
         assert_eq!(torque_to_xl320_abs_load(100.0), 1023);
 
         assert_eq!(xl320_load_to_abs_torque(0), 0.0);

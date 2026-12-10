@@ -22,6 +22,21 @@
   55.5 % was written as 55.0 % and a limit read then written back changed unless it was a
   whole percent (900 of the 1001 register values). Values are rounded to the nearest tenth
   and still stop at 0 and 100 %.
+- Round, instead of truncating, when converting a position, speed, offset, load, current,
+  PWM, voltage or temperature back to its raw register value, so a value read and written
+  back is the same raw value: `c.write_goal_position(id, c.read_present_position(id)[0])` moved one
+  MX or STS3215 position in seven one step (0.088°) down (#172). Covers the
+  `AnglePosition` of the AX, MX, XL330, SCS0009 and SCS0043, the STS3215 `Velocity` and
+  `Offset`, the SCS0009 `Velocity` and the `conv` helpers of the AX, MX, XL-320 and XL330.
+  A value halfway between two steps now goes to the step away from zero: 50 % of a
+  torque limit is 512 instead of 511, an STS3215 offset of π/2 is 1024 instead of 1023.
+  The AX and XL-320 positions are capped at 1023 (150° itself is out of their range) and
+  the STS3215 offset magnitude at 2047, so a value just past ±π no longer spills into the
+  sign bit. The XL330 and MX positions (the MX conversion is also used by the STS3215) are
+  not capped, since they also cover the multi-turn and extended position ranges: within
+  half a step (0.044°) under +π, a position now converts to 4096 where it gave 4095. In single-turn
+  position mode the valid range is 0 to 4095 and the servo refuses that write with a data
+  limit error, so callers working near ±π in that mode should stay within range.
 
 ## Version 1.16.0
 
