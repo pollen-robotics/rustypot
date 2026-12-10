@@ -165,6 +165,30 @@ impl Conversion for TorqueLimit {
     }
 
     fn to_raw(value: f64) -> u16 {
-        (value.clamp(0.0, 100.0) as u16 * 10).to_be()
+        ((value.clamp(0.0, 100.0) * 10.0).round() as u16).to_be()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TorqueLimit;
+    use crate::servo::conversion::Conversion;
+
+    #[test]
+    fn a_torque_limit_keeps_its_tenths_of_a_percent() {
+        // The register counts tenths of a percent, 0 to 1000, and travels high byte first.
+        assert_eq!(TorqueLimit::to_raw(55.5), 555u16.to_be());
+        assert_eq!(TorqueLimit::to_raw(0.1), 1u16.to_be());
+        assert_eq!(TorqueLimit::to_raw(100.0), 1000u16.to_be());
+
+        // Reading a limit and writing it back leaves the register as it was.
+        for raw in 0..=1000u16 {
+            let raw = raw.to_be();
+            assert_eq!(TorqueLimit::to_raw(TorqueLimit::from_raw(raw)), raw);
+        }
+
+        // Out of range still stops at 0 and 100 %.
+        assert_eq!(TorqueLimit::to_raw(-1.0), 0);
+        assert_eq!(TorqueLimit::to_raw(250.0), 1000u16.to_be());
     }
 }

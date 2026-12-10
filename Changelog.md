@@ -14,6 +14,14 @@
 - STS3215: a speed of `0x8000`, the sign bit with no magnitude, reads as 0 through
   `read_present_speed`, `read_goal_speed` and their aliases. It read as 32768 steps per
   second forwards, about 50 rad/s, where `read_register` gave 0 for the same bytes.
+- Orbita 2D and 3D Poulpe: `write_target_position_fb` returns an error when the feedback
+  is not the 8 or 12 bytes it is built from, `expected 8 bytes of feedback, got 0`, where
+  it panicked. A write acknowledged without feedback is such an answer.
+- SCS0009 and SCS0043: `write_max_torque_limit` keeps the tenths of a percent. The value
+  was cut to a whole percent before being scaled to the register, which counts tenths, so
+  55.5 % was written as 55.0 % and a limit read then written back changed unless it was a
+  whole percent (900 of the 1001 register values). Values are rounded to the nearest tenth
+  and still stop at 0 and 100 %.
 - Round, instead of truncating, when converting a position, speed, offset, load, current,
   PWM, voltage or temperature back to its raw register value, so a value read and written
   back is the same raw value: `c.write_goal_position(id, c.read_present_position(id)[0])` moved one
