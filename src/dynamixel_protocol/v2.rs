@@ -546,7 +546,7 @@ impl InstructionKindV2 {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DynamixelErrorV2 {
     ResultFail,
     Instruction,
@@ -558,21 +558,25 @@ pub(crate) enum DynamixelErrorV2 {
 }
 
 impl DynamixelErrorV2 {
+    /// The instruction error an error field reports, if any.
+    ///
+    /// On protocol v2 bits 0 to 6 of the field are a number, not a bitfield, and bit 7 is
+    /// the alert: a field holds at most one of these. See
+    /// [`StatusError::v2_instruction_error`](super::StatusError::v2_instruction_error).
     fn from_byte(error: u8) -> Vec<Self> {
-        (1..7)
-            .filter(|i| error & (1 << i) != 0)
-            .map(|i| DynamixelErrorV2::from_bit(i).unwrap())
+        DynamixelErrorV2::from_number(error & 0x7F)
+            .into_iter()
             .collect()
     }
-    fn from_bit(b: u8) -> Option<Self> {
-        match b {
-            1 => Some(DynamixelErrorV2::Access),
-            2 => Some(DynamixelErrorV2::Limit),
-            3 => Some(DynamixelErrorV2::Length),
+    fn from_number(number: u8) -> Option<Self> {
+        match number {
+            1 => Some(DynamixelErrorV2::ResultFail),
+            2 => Some(DynamixelErrorV2::Instruction),
+            3 => Some(DynamixelErrorV2::Checksum),
             4 => Some(DynamixelErrorV2::Range),
-            5 => Some(DynamixelErrorV2::Checksum),
-            6 => Some(DynamixelErrorV2::Instruction),
-            7 => Some(DynamixelErrorV2::ResultFail),
+            5 => Some(DynamixelErrorV2::Length),
+            6 => Some(DynamixelErrorV2::Limit),
+            7 => Some(DynamixelErrorV2::Access),
             _ => None,
         }
     }
@@ -806,7 +810,34 @@ mod tests {
         let sp = StatusPacketV2::from_bytes(&bytes, 0x01).unwrap();
         assert_eq!(sp.id, 1);
         assert_eq!(sp.error_byte, 0x83);
+        assert_eq!(sp.errors, [DynamixelErrorV2::Checksum]);
         assert_eq!(sp.params, [0xA6, 0x00, 0x00, 0x00]);
+    }
+
+    #[test]
+    fn the_error_field_is_read_as_a_number_not_as_a_bitfield() {
+        use DynamixelErrorV2::*;
+
+        // The seven error numbers of the protocol 2.0 manual, in bits 0 to 6.
+        for (byte, error) in [
+            (0x01, ResultFail),
+            (0x02, Instruction),
+            (0x03, Checksum),
+            (0x04, Range),
+            (0x05, Length),
+            (0x06, Limit),
+            (0x07, Access),
+        ] {
+            assert_eq!(DynamixelErrorV2::from_byte(byte), [error], "0x{byte:02X}");
+            // The alert in bit 7 says a hardware fault is latched: it is not an error
+            // number, and it does not change the one beside it.
+            assert_eq!(DynamixelErrorV2::from_byte(byte | 0x80), [error]);
+        }
+
+        // No error, the alert alone, and a number the protocol does not define.
+        for byte in [0x00, 0x80, 0x08, 0x7F] {
+            assert!(DynamixelErrorV2::from_byte(byte).is_empty(), "0x{byte:02X}");
+        }
     }
 
     #[test]
