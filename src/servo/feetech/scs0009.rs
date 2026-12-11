@@ -101,7 +101,12 @@ impl Conversion for Velocity {
     }
 
     fn to_raw(value: f64) -> u16 {
-        ((value / (300.0_f64.to_radians() / 1024.0)).round() as u16).to_be()
+        // Sign-magnitude, as `from_raw` reads it: the steps per second, rounded, and bit 15
+        // when the speed is negative. The cast takes a speed that is not a number for 0.
+        let steps_per_second = value.abs() / (300.0_f64.to_radians() / 1024.0);
+        let steps = (steps_per_second.round() as u16).min(32767);
+        let sign = if value < 0.0 && steps > 0 { 1 << 15 } else { 0 };
+        (steps | sign).to_be()
     }
 }
 

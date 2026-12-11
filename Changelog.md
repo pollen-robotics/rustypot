@@ -11,6 +11,9 @@
   error)`; a sync read names the motor, as any `SyncReadError`; and `with_retries` tries
   it again, like a timeout. Such an answer is the status packet of an earlier instruction
   arriving late, or a motor answering with its error field alone.
+- SCS0009: `write_goal_speed` and `write_goal_velocity` write a negative speed with its
+  sign, the steps per second with bit 15 set, as `write_register` does and as
+  `read_present_speed` reads it. A negative speed was written as 0.
 - STS3215: a speed of `0x8000`, the sign bit with no magnitude, reads as 0 through
   `read_present_speed`, `read_goal_speed` and their aliases. It read as 32768 steps per
   second forwards, about 50 rad/s, where `read_register` gave 0 for the same bytes.
