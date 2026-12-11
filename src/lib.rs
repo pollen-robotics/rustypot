@@ -64,8 +64,8 @@ mod dynamixel_protocol;
 #[cfg(test)]
 mod fake_port;
 pub use dynamixel_protocol::{
-    CommunicationErrorKind, DynamixelErrorV1, DynamixelProtocolHandler, StatusError,
-    StatusPacketError, SyncReadError, CLEAR_TIMEOUT,
+    CommunicationErrorKind, DynamixelErrorV1, DynamixelProtocolHandler, ResponseSizeError,
+    StatusError, StatusPacketError, SyncReadError, CLEAR_TIMEOUT,
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;

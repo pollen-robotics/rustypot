@@ -684,17 +684,18 @@ fn status_packet_ids<P: Packet>(bytes: &[u8]) -> Vec<u8> {
 /// number of them is not that answer, however right its id and checksum: the answer to an
 /// earlier instruction arriving late, say, or a motor answering with its error field
 /// alone. Handing it on would have the caller decode a value the register never held, so
-/// it is an error, which says what arrived and gives the motor's error field.
+/// it is an error: a [`ResponseSizeError`], which says what arrived and keeps the motor's
+/// error field, inside an `io::Error` of kind `InvalidData`.
 fn read_data<P: Packet>(sp: &dyn StatusPacket<P>, length: u8) -> Result<Vec<u8>> {
     let data = sp.params();
     if data.len() != usize::from(length) {
         return Err(Box::new(io::Error::new(
             io::ErrorKind::InvalidData,
-            format!(
-                "expected {length} bytes, got {} ({})",
-                data.len(),
-                StatusError::new(sp.error_byte())
-            ),
+            ResponseSizeError {
+                expected: usize::from(length),
+                got: data.len(),
+                status: StatusError::new(sp.error_byte()),
+            },
         )));
     }
     Ok(data.clone())
@@ -1105,6 +1106,81 @@ impl std::error::Error for SyncReadError {
     }
 }
 
+/// A read answered with another number of bytes than it asked for.
+///
+/// `read`, `read_with_error`, `sync_read` and `sync_read_with_error` return it inside an
+/// [`io::Error`] of kind [`InvalidData`](io::ErrorKind::InvalidData), whose message is
+/// this error's (`expected 2 bytes, got 0 (no error)`), so a caller matching on the kind
+/// or on the text is not affected. [`ResponseSizeError::from_error`] takes it out again.
+///
+/// `status` is the error field of the status packet that arrived. A motor that answers a
+/// read with an error and no data has it there, as a value and not only as text.
+///
+/// # Examples
+/// ```no_run
+/// use rustypot::{DynamixelProtocolHandler, ResponseSizeError};
+/// use std::time::Duration;
+///
+/// let mut serial_port = serialport::new("/dev/ttyUSB0", 1_000_000)
+///     .timeout(Duration::from_millis(10))
+///     .open()
+///     .expect("Failed to open port");
+///
+/// let dph = DynamixelProtocolHandler::v2();
+///
+/// // Read the present position (addr 132, 4 bytes) of motor 10
+/// match dph.read_with_error(serial_port.as_mut(), 10, 132, 4) {
+///     Ok((bytes, status)) => println!("{bytes:?} ({status})"),
+///     Err(error) => match ResponseSizeError::from_error(error.as_ref()) {
+///         Some(size_error) => println!(
+///             "{} bytes instead of {}, error number {}",
+///             size_error.got,
+///             size_error.expected,
+///             size_error.status.v2_instruction_error()
+///         ),
+///         None => println!("{error}"),
+///     },
+/// }
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ResponseSizeError {
+    /// The number of bytes the read asked for.
+    pub expected: usize,
+    /// The number of bytes the status packet carried.
+    pub got: usize,
+    /// The error field of that status packet.
+    pub status: StatusError,
+}
+
+impl ResponseSizeError {
+    /// The `ResponseSizeError` that `error` carries, or `None` when the read failed for
+    /// another reason.
+    ///
+    /// It is looked for where the reads put it: inside the `io::Error` they return and,
+    /// for a sync read, inside the cause of the [`SyncReadError`] naming the motor.
+    pub fn from_error(error: &(dyn std::error::Error + 'static)) -> Option<Self> {
+        let cause = match error.downcast_ref::<SyncReadError>() {
+            Some(sync_read_error) => sync_read_error.cause.as_ref(),
+            None => error,
+        };
+        let io_error = cause.downcast_ref::<io::Error>()?;
+        io_error.get_ref()?.downcast_ref::<Self>().copied()
+    }
+}
+
+impl fmt::Display for ResponseSizeError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(
+            f,
+            "expected {} bytes, got {} ({})",
+            self.expected, self.got, self.status
+        )
+    }
+}
+
+impl std::error::Error for ResponseSizeError {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1283,6 +1359,97 @@ mod tests {
                 "motor 2: expected 2 bytes, got 0 (no error)"
             );
         }
+    }
+
+    #[test]
+    fn a_read_answered_with_another_number_of_bytes_keeps_the_sizes_and_the_status() {
+        // Motor 1, asked for the 4 bytes at address 132 on protocol v2, answers with
+        // error number 7 (access error) and no data.
+        let answer = vec![
+            0xFF, 0xFF, 0xFD, 0x00, 0x01, 0x04, 0x00, 0x55, 0x07, 0xB0, 0x8C,
+        ];
+        let v2 = DynamixelProtocolHandler::v2();
+        let mut port = FakePort::new(vec![answer.clone(), answer]);
+        let expected_error = ResponseSizeError {
+            expected: 4,
+            got: 0,
+            status: StatusError::new(0x07),
+        };
+
+        for error in [
+            v2.read(&mut port, 1, 132, 4).unwrap_err(),
+            v2.read_with_error(&mut port, 1, 132, 4).unwrap_err(),
+        ] {
+            assert_eq!(
+                ResponseSizeError::from_error(error.as_ref()),
+                Some(expected_error)
+            );
+
+            // The same value by hand, through the `io::Error` that carries it, whose
+            // kind and message are the ones the read had before.
+            let io_error = error.downcast_ref::<io::Error>().unwrap();
+            assert_eq!(io_error.kind(), io::ErrorKind::InvalidData);
+            assert_eq!(
+                io_error
+                    .get_ref()
+                    .unwrap()
+                    .downcast_ref::<ResponseSizeError>(),
+                Some(&expected_error)
+            );
+            assert_eq!(
+                error.to_string(),
+                "expected 4 bytes, got 0 (status error 0x07)"
+            );
+        }
+        assert_eq!(expected_error.status.v2_instruction_error(), 7);
+    }
+
+    #[test]
+    fn a_sync_read_answered_with_another_number_of_bytes_keeps_them_for_that_motor() {
+        // Asked for 2 bytes each, motor 1 answers with them and motor 2 with none.
+        let answers = [
+            [0xFF, 0xFF, 0x01, 0x04, 0x00, 0x00, 0x08, 0xF2].as_slice(),
+            [0xFF, 0xFF, 0x02, 0x02, 0x00, 0xFB].as_slice(),
+        ]
+        .concat();
+        let v1 = DynamixelProtocolHandler::v1();
+        let mut port = FakePort::new(vec![answers.clone(), answers]);
+        let expected_error = ResponseSizeError {
+            expected: 2,
+            got: 0,
+            status: StatusError::new(0x00),
+        };
+
+        for error in [
+            v1.sync_read(&mut port, &[1, 2], 56, 2).unwrap_err(),
+            v1.sync_read_with_error(&mut port, &[1, 2], 56, 2)
+                .unwrap_err(),
+        ] {
+            assert_eq!(error.downcast_ref::<SyncReadError>().unwrap().id, 2);
+            assert_eq!(
+                ResponseSizeError::from_error(error.as_ref()),
+                Some(expected_error)
+            );
+        }
+    }
+
+    #[test]
+    fn an_error_that_is_not_about_the_size_carries_no_response_size_error() {
+        // No answer at all: a timeout.
+        let v1 = DynamixelProtocolHandler::v1();
+        let mut port = FakePort::new(vec![vec![], vec![]]);
+        let timeout = v1.read(&mut port, 1, 56, 2).unwrap_err();
+        assert_eq!(ResponseSizeError::from_error(timeout.as_ref()), None);
+        let timeout = v1.sync_read(&mut port, &[1, 2], 56, 2).unwrap_err();
+        assert!(timeout.is::<SyncReadError>());
+        assert_eq!(ResponseSizeError::from_error(timeout.as_ref()), None);
+
+        // An `io::Error` of the same kind that carries a text, as the size error did.
+        let text_only: Box<dyn std::error::Error> = Box::new(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "expected 2 bytes, got 0 (no error)",
+        ));
+        assert_eq!(ResponseSizeError::from_error(text_only.as_ref()), None);
     }
 
     #[test]
