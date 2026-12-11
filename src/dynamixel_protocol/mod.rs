@@ -1042,7 +1042,8 @@ pub enum CommunicationErrorKind {
     ParsingError,
     /// Timeout
     TimeoutError,
-    /// Incorrect response id - different from sender (sender id, response id)
+    /// A status packet came from another motor than the one asked: (id asked, id that
+    /// answered)
     IncorrectId(u8, u8),
 
     /// Operation not supported
@@ -1167,6 +1168,23 @@ mod tests {
         assert!(
             elapsed >= POST_DELAY,
             "sync_read returned after {elapsed:?}, before the {POST_DELAY:?} post delay"
+        );
+    }
+
+    #[test]
+    fn a_sync_read_says_which_motor_answered_in_place_of_a_silent_one() {
+        // Motors 10 and 11 are asked. Motor 10 is silent, so the first status packet on
+        // the wire is motor 11's.
+        let dph = DynamixelProtocolHandler::v1();
+        let mut port = FakePort::new(vec![SYNC_READ_RESPONSE[7..14].to_vec()]);
+
+        let error = dph.sync_read(&mut port, &[10, 11], 43, 1).unwrap_err();
+
+        let error = error.downcast_ref::<SyncReadError>().unwrap();
+        assert_eq!(error.id, 10);
+        assert_eq!(
+            error.to_string(),
+            "motor 10: Incorrect id (11 instead of 10)"
         );
     }
 
