@@ -469,7 +469,7 @@ impl StatusPacket<PacketV2> for StatusPacketV2 {
 
         let id = data[4];
         if id != sender_id {
-            return Err(Box::new(CommunicationErrorKind::IncorrectId(id, sender_id)));
+            return Err(Box::new(CommunicationErrorKind::IncorrectId(sender_id, id)));
         }
 
         let payload_length = u16::from_le_bytes(data[5..7].try_into().unwrap()) as usize;
@@ -904,6 +904,18 @@ mod tests {
                 expected
             );
         }
+    }
+
+    #[test]
+    fn a_status_packet_from_another_motor_names_both_ids() {
+        // Motor 1 answers where motor 2 was asked.
+        let bytes = [
+            0xFF, 0xFF, 0xFD, 0x00, 0x01, 0x04, 0x00, 0x55, 0x00, 0xA1, 0x0C,
+        ];
+
+        let error = StatusPacketV2::from_bytes(&bytes, 0x02).unwrap_err();
+
+        assert_eq!(error.to_string(), "Incorrect id (1 instead of 2)");
     }
 
     /// The motor a failed parse names, and why.
