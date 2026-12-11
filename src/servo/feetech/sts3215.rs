@@ -104,12 +104,12 @@ impl Conversion for Velocity {
     type UsiType = f64;
 
     fn from_raw(raw: u16) -> f64 {
-        // Sign-magnitude: bit 15 is the sign, also when the magnitude is 0.
-        let mut value = f64::from(raw & 0x7FFF);
-        if raw & (1 << 15) != 0 {
-            value = -value;
-        }
-        (2.0 * PI * value) / (4096.0 - 1.0)
+        // Sign-magnitude: bit 15 is the sign. A magnitude of 0 takes no sign, so that
+        // 0x8000 reads as a plain 0.0 and not as -0.0.
+        let magnitude = f64::from(raw & 0x7FFF);
+        let is_negative = raw & (1 << 15) != 0 && magnitude != 0.0;
+        let steps_per_second = if is_negative { -magnitude } else { magnitude };
+        (2.0 * PI * steps_per_second) / (4096.0 - 1.0)
     }
 
     fn to_raw(value: f64) -> u16 {
@@ -216,6 +216,23 @@ mod tests {
         }
         assert_eq!(Velocity::from_raw(0x0001), rad_per_s(1));
         assert_eq!(Velocity::from_raw(0x8001), rad_per_s(-1));
+    }
+
+    #[test]
+    fn a_speed_of_minus_zero_reads_as_a_plain_zero() {
+        use crate::servo::conversion::Conversion;
+        use crate::servo::feetech::sts3215::Velocity;
+
+        // 0x8000 is equal to 0.0 whichever zero it decodes to. What differs is how it is
+        // shown: -0.0 reads oddly in a log, in Rust's `{:?}` as in Python's `print`.
+        let speed = Velocity::from_raw(0x8000);
+        assert!(speed.is_sign_positive());
+        assert_eq!(format!("{speed:?}"), "0.0");
+
+        // Only the zero changes: a speed with a magnitude keeps its sign.
+        assert!(Velocity::from_raw(0x8001).is_sign_negative());
+        assert!(Velocity::from_raw(0x0001).is_sign_positive());
+        assert!(Velocity::from_raw(0x0000).is_sign_positive());
     }
 
     #[test]
