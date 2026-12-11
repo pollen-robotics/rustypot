@@ -697,7 +697,7 @@ fn read_data<P: Packet>(sp: &dyn StatusPacket<P>, length: u8) -> Result<Vec<u8>>
             ),
         )));
     }
-    Ok(data.clone())
+    Ok(data.to_vec())
 }
 
 trait Protocol<P: Packet> {
