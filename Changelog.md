@@ -1,5 +1,10 @@
 ## Unreleased
 
+- A status packet from another motor than the one asked says so on both protocols:
+  `Incorrect id (11 instead of 10)`, the motor that answered, then the one asked. Protocol
+  v1 reported a bare `Parsing error`, and protocol v2 gave the two ids the other way
+  round. A sync read where a motor is silent names it and the motor that answered in its
+  place: `motor 10: Incorrect id (11 instead of 10)`.
 - A read answered with another number of bytes than it asked for is an error, where the
   answer used to be handed on as it came. `DynamixelProtocolHandler::read`,
   `read_with_error`, `sync_read` and `sync_read_with_error` check it, so every read built

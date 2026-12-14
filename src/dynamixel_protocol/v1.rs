@@ -189,7 +189,7 @@ impl StatusPacket<PacketV1> for StatusPacketV1 {
 
         let id = data[2];
         if id != sender_id {
-            return Err(Box::new(CommunicationErrorKind::ParsingError));
+            return Err(Box::new(CommunicationErrorKind::IncorrectId(sender_id, id)));
         }
 
         let params_length = data[3] as usize;
@@ -396,8 +396,9 @@ mod tests {
 
     #[test]
     fn check_error_on_wrong_id() {
+        // Motor 1 answers where motor 2 was asked.
         let bytes = vec![0xFF, 0xFF, 0x01, 0x03, 0x00, 0x20, 0xDB];
         let sp = StatusPacketV1::from_bytes(&bytes, 0x02);
-        assert!(sp.is_err());
+        assert_eq!(sp.unwrap_err().to_string(), "Incorrect id (1 instead of 2)");
     }
 }
