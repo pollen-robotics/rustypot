@@ -131,10 +131,13 @@ mod tests {
 
     #[test]
     fn scs0009_velocity_round_trips() {
-        // Positive speeds only: the conversion does not write the sign bit.
+        // Both directions. 0x8000 is left out: the sign bit with no magnitude reads as 0 and
+        // is written back as 0.
         assert_conversion_round_trips::<feetech::scs0009::Velocity>(
             "scs0009::Velocity",
-            (0..=1023u16).map(u16::to_be),
+            (0..=1023u16)
+                .chain(0x8000 + 1..=0x8000 + 1023)
+                .map(u16::to_be),
         );
     }
 

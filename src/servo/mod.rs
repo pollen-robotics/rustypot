@@ -425,6 +425,53 @@ mod tests {
     }
 
     #[test]
+    fn a_negative_speed_is_written_with_its_sign_by_every_way_to_write_it() {
+        use crate::fake_port::FakePort;
+        use crate::servo::conversion::Conversion;
+
+        // One step per second on the SCS0009, in rad/s.
+        let step = 300.0_f64.to_radians() / 1024.0;
+
+        let ack = vec![0xFF, 0xFF, 0x01, 0x02, 0x00, 0xFC];
+        let port = FakePort::new(vec![ack; 4]);
+        let written = port.written();
+        let mut c = scs0009::Scs0009Controller::new()
+            .with_serial_port(Box::new(port))
+            .with_protocol_v1();
+
+        // 100 steps per second backwards: bit 15 and the magnitude, high byte first.
+        c.write_register(1, "goal_speed", -100).unwrap();
+        c.write_goal_speed(1, -100.0 * step).unwrap();
+        // Forwards, as before.
+        c.write_register(1, "goal_speed", 100).unwrap();
+        c.write_goal_speed(1, 100.0 * step).unwrap();
+
+        let written = written.lock().unwrap();
+        assert_eq!(
+            written[0],
+            [0xFF, 0xFF, 0x01, 0x05, 0x03, 0x2E, 0x80, 0x64, 0xE4]
+        );
+        assert_eq!(written[1], written[0]);
+        assert_eq!(
+            written[2],
+            [0xFF, 0xFF, 0x01, 0x05, 0x03, 0x2E, 0x00, 0x64, 0x64]
+        );
+        assert_eq!(written[3], written[2]);
+
+        let register_value = |speed: f64| u16::from_be(scs0009::Velocity::to_raw(speed));
+        // The magnitude is rounded, as it is for a speed forwards.
+        assert_eq!(register_value(-100.4 * step), 0x8064);
+        assert_eq!(register_value(-100.6 * step), 0x8065);
+        // A speed that rounds to no step is zero, without a sign.
+        assert_eq!(register_value(-0.4 * step), 0);
+        // The magnitude stops at 32767, so a speed out of range keeps its sign.
+        assert_eq!(register_value(40000.0 * step), 0x7FFF);
+        assert_eq!(register_value(-40000.0 * step), 0xFFFF);
+        // A speed that is not a number is written as 0, as before.
+        assert_eq!(register_value(f64::NAN), 0);
+    }
+
+    #[test]
     fn a_bad_name_or_value_never_reaches_the_bus() {
         use crate::fake_port::FakePort;
 
