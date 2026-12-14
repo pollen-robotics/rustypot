@@ -299,20 +299,8 @@ impl Pid {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fake_port::FakePort;
+    use crate::fake_port::{status_packet, FakePort};
     use crate::DynamixelProtocolHandler;
-
-    /// The status packet of motor `id` on protocol v1, carrying `params`.
-    fn status_packet(id: u8, params: &[u8]) -> Vec<u8> {
-        let length = params.len() as u8 + 2;
-        let sum = params
-            .iter()
-            .fold(id.wrapping_add(length), |sum, byte| sum.wrapping_add(*byte));
-        let mut packet = vec![0xFF, 0xFF, id, length, 0x00];
-        packet.extend_from_slice(params);
-        packet.push(!sum);
-        packet
-    }
 
     #[test]
     fn a_feedback_of_another_size_is_an_error() {

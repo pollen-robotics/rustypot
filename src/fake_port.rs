@@ -52,6 +52,18 @@ impl FakePort {
     }
 }
 
+/// The status packet of motor `id` on protocol v1, carrying `params`.
+pub(crate) fn status_packet(id: u8, params: &[u8]) -> Vec<u8> {
+    let length = params.len() as u8 + 2;
+    let sum = params
+        .iter()
+        .fold(id.wrapping_add(length), |sum, byte| sum.wrapping_add(*byte));
+    let mut packet = vec![0xFF, 0xFF, id, length, 0x00];
+    packet.extend_from_slice(params);
+    packet.push(!sum);
+    packet
+}
+
 impl io::Read for FakePort {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         self.to_read.read(buf)
