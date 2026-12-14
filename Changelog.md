@@ -8,7 +8,9 @@
   `read_register`, `sync_read_register` and the `Bus` reads, which decoded it as a number
   (0 for an answer without data). The error is an `io::Error` of kind `InvalidData`
   saying what arrived and giving the motor's error field, `expected 2 bytes, got 0 (no
-  error)`; a sync read names the motor, as any `SyncReadError`; and `with_retries` tries
+  error)`, and carrying them as a new `ResponseSizeError { expected, got, status }`,
+  which `ResponseSizeError::from_error` takes out of the error of any of these reads; a
+  sync read names the motor, as any `SyncReadError`; and `with_retries` tries
   it again, like a timeout. Such an answer is the status packet of an earlier instruction
   arriving late, or a motor answering with its error field alone.
 - STS3215: a speed of `0x8000`, the sign bit with no magnitude, reads as 0 through
