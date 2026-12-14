@@ -320,17 +320,6 @@ impl ServoDefinition {
             let register = self.named(name)?;
             let (bytes, status) = dph.read_with_error(port, id, register.addr, register.size)?;
             self.check_status(id, status)?;
-            if bytes.len() != usize::from(register.size) {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    format!(
-                        "motor {id}: expected {} bytes for '{name}', got {}",
-                        register.size,
-                        bytes.len()
-                    ),
-                )
-                .into());
-            }
             Ok(register.decode(self.info.word_order, &bytes)?)
         };
         let model = u16::try_from(read("model_number")?)?;

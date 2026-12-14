@@ -19,7 +19,7 @@ use serialport::SerialPort;
 
 use crate::servo::definition::{self, retrying, ServoDefinition, SyncWrite};
 use crate::servo::RegisterError;
-use crate::{DynamixelProtocolHandler, Result, StatusError, SyncReadError};
+use crate::{DynamixelProtocolHandler, Result, StatusError};
 
 /// The motors of `ids` sharing a protocol and the address and size of one register, which
 /// is what one Sync Read or Sync Write can reach: each as its position in `ids`, its id
@@ -212,16 +212,6 @@ impl Bus {
             let group_ids: Vec<_> = indices.iter().map(|&index| ids[index]).collect();
             let replies = self.sync_read_raw_with_error(&group_ids, start, length)?;
             for (index, (bytes, status)) in indices.into_iter().zip(replies) {
-                if bytes.len() != usize::from(length) {
-                    return Err(SyncReadError::boxed(
-                        ids[index],
-                        std::io::Error::new(
-                            std::io::ErrorKind::InvalidData,
-                            format!("expected {length} register bytes, got {}", bytes.len()),
-                        )
-                        .into(),
-                    ));
-                }
                 let (definition, registers, _, _) = &layouts[index];
                 let mut offset = 0;
                 let mut decoded = Vec::with_capacity(registers.len());
@@ -883,7 +873,7 @@ mod tests {
     use crate::fake_port::FakePort;
     use crate::servo::dynamixel::{xl330, xl430};
     use crate::servo::feetech::{scs0009, sts3215};
-    use crate::StatusPacketError;
+    use crate::{StatusPacketError, SyncReadError};
 
     #[test]
     fn a_bus_reads_each_motor_through_its_definition() {
@@ -1023,6 +1013,11 @@ mod tests {
         assert_eq!(
             error.cause.downcast_ref::<std::io::Error>().unwrap().kind(),
             std::io::ErrorKind::InvalidData
+        );
+        // The protocol handler is the one place that checks the size: the message is its.
+        assert_eq!(
+            error.to_string(),
+            "motor 1: expected 4 bytes, got 0 (status error 0x20)"
         );
     }
 
@@ -1258,7 +1253,7 @@ mod tests {
                 4,
                 sts3215::DEFINITION,
                 vec![model, clear, short_reply],
-                "expected 1 bytes",
+                "expected 1 bytes, got 0 (no error)",
             ),
         ] {
             let port = FakePort::new(replies);
